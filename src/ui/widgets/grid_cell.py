@@ -13,10 +13,16 @@ class GridCell:
     # 颜色配置
     COLOR_EMPTY = (80, 60, 40)        # 空地颜色（土壤色）
     COLOR_LOCKED = (60, 60, 60)       # 未解锁颜色（灰色）
-    COLOR_PLANTED = (60, 100, 60)     # 已种植颜色
+    COLOR_PLANTED = (60, 100, 60)     # 已种植颜色（默认）
     COLOR_HOVER = (100, 80, 60)       # 悬停颜色
     COLOR_BORDER = (150, 150, 150)    # 边框颜色
     COLOR_TEXT = (255, 255, 255)      # 文字颜色
+
+    # 生长阶段颜色
+    COLOR_STAGE_SPROUT = (80, 180, 80)      # 发芽期（嫩绿色）
+    COLOR_STAGE_GROWING = (40, 120, 40)     # 生长期（深绿色）
+    COLOR_STAGE_MATURE = (200, 200, 120)    # 成熟期（浅黄色）
+    COLOR_STAGE_HARVESTABLE = (220, 180, 40)  # 可收获（金黄色）
 
     def __init__(self, x: int, y: int, size: int = 50, cell_id: int = 0):
         """初始化网格单元
@@ -36,13 +42,15 @@ class GridCell:
         self.is_hovered = False
         self.display_text = ""
         self.text_color = self.COLOR_TEXT
+        self.crop_stage: Optional[str] = None  # 生长阶段名称
 
         # 点击回调
         self.on_click: Optional[Callable] = None
         self.on_hover: Optional[Callable] = None
 
         # 字体
-        self.font = pygame.font.SysFont("microsoftyahei", 16)
+        from src.utils.font_manager import get_font
+        self.font = get_font(18)
 
         logger.debug(f"创建网格单元: ID={cell_id}, 位置=({x}, {y})")
 
@@ -66,6 +74,14 @@ class GridCell:
             self.text_color = color
         else:
             self.text_color = self.COLOR_TEXT
+
+    def set_crop_stage(self, stage: Optional[str]) -> None:
+        """设置作物生长阶段（用于地块颜色变化）
+
+        Args:
+            stage: 生长阶段名称，None表示无作物
+        """
+        self.crop_stage = stage
 
     def handle_event(self, event: pygame.event.Event) -> bool:
         """处理事件
@@ -101,8 +117,15 @@ class GridCell:
         # 选择背景颜色
         if self.is_locked:
             bg_color = self.COLOR_LOCKED
-        elif self.display_text:
-            bg_color = self.COLOR_PLANTED
+        elif self.crop_stage:
+            # 根据生长阶段选择颜色
+            stage_colors = {
+                "sprout": self.COLOR_STAGE_SPROUT,
+                "growing": self.COLOR_STAGE_GROWING,
+                "mature": self.COLOR_STAGE_MATURE,
+                "harvestable": self.COLOR_STAGE_HARVESTABLE,
+            }
+            bg_color = stage_colors.get(self.crop_stage, self.COLOR_PLANTED)
         elif self.is_hovered:
             bg_color = self.COLOR_HOVER
         else:

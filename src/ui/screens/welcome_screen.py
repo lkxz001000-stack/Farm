@@ -25,28 +25,35 @@ class WelcomeScreen:
         self.ui_manager = ui_manager
 
         # 标题字体
-        self.title_font = pygame.font.SysFont("microsoftyahei", 48, bold=True)
-        self.subtitle_font = pygame.font.SysFont("microsoftyahei", 20)
+        from src.utils.font_manager import get_font
+        self.title_font = get_font(80, bold=True)
+        self.subtitle_font = get_font(60)
 
         # 创建按钮
-        screen_width, screen_height = 1024, 768
-        button_width = 200
-        button_height = 50
+        screen_width, screen_height = 1024, 952
+        button_width = 400
+        button_height = 130
         button_x = (screen_width - button_width) // 2
 
         self.new_game_btn = Button(
-            button_x, 350, button_width, button_height,
-            "新游戏", self._on_new_game
+            button_x, 410, button_width, button_height,
+            "新游戏",
+            self._on_new_game,
+            font_size=50
         )
 
         self.load_game_btn = Button(
-            button_x, 420, button_width, button_height,
-            "载入游戏", self._on_load_game
+            button_x, 580, button_width, button_height,
+            "载入游戏",
+            self._on_load_game,
+            font_size=50
         )
 
         self.quit_btn = Button(
-            button_x, 490, button_width, button_height,
-            "退出游戏", self._on_quit
+            button_x, 750, button_width, button_height,
+            "退出游戏",
+            self._on_quit,
+            font_size=50
         )
 
         self.buttons = [self.new_game_btn, self.load_game_btn, self.quit_btn]

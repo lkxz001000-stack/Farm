@@ -20,7 +20,7 @@ class Button:
 
     def __init__(self, x: int, y: int, width: int, height: int,
                  text: str, callback: Optional[Callable] = None,
-                 font_size: int = 20):
+                 font_size: int = 22):
         """初始化按钮
 
         Args:
@@ -43,7 +43,8 @@ class Button:
         self.pressed = False
 
         # 字体
-        self.font = pygame.font.SysFont("microsoftyahei", font_size)
+        from src.utils.font_manager import get_font
+        self.font = get_font(font_size)
 
         logger.debug(f"创建按钮: {text}")
 
@@ -102,10 +103,19 @@ class Button:
         # 绘制边框
         pygame.draw.rect(surface, self.COLOR_BORDER, self.rect, 2)
 
-        # 绘制文字
-        text_surface = self.font.render(self.text, True, self.COLOR_TEXT)
-        text_rect = text_surface.get_rect(center=self.rect.center)
-        surface.blit(text_surface, text_rect)
+        # 绘制文字（支持多行）
+        lines = self.text.split("\n")
+        line_height = self.font.size("Tg")[1] + 2
+        total_height = line_height * len(lines)
+        start_y = self.rect.centery - total_height // 2
+
+        for i, line in enumerate(lines):
+            text_surface = self.font.render(line, True, self.COLOR_TEXT)
+            text_rect = text_surface.get_rect(
+                centerx=self.rect.centerx,
+                top=start_y + i * line_height
+            )
+            surface.blit(text_surface, text_rect)
 
     def set_position(self, x: int, y: int) -> None:
         """设置位置

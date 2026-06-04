@@ -38,7 +38,8 @@ class ProgressBar:
         self.ticks: List[Tuple[float, Tuple[int, int, int]]] = []
 
         # 字体
-        self.font = pygame.font.SysFont("microsoftyahei", 12)
+        from src.utils.font_manager import get_font
+        self.font = get_font(16)
 
         logger.debug(f"创建进度条: ({x}, {y})")
 

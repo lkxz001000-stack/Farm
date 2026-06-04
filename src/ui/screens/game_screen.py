@@ -8,10 +8,11 @@ from src.ui.widgets.button import Button
 from src.ui.widgets.progress_bar import ProgressBar
 from src.ui.widgets.grid_cell import GridCell
 from src.ui.widgets.tooltip import Tooltip
+from src.ui.widgets.toast import Toast
 from src.ui.components.log_panel import LogPanel
 from src.models.player import Player
 from src.models.plot import Plot
-from src.models.crop import Crop
+from src.models.crop import Crop, CropStage
 from src.utils.config_loader import config_loader
 from src.utils.logger import game_logger
 
@@ -45,11 +46,23 @@ class GameScreen:
 
         # UI元素
         self.grid_cells: List[GridCell] = []
-        self.tooltip = Tooltip(200, 10)
+        self.tooltip = Tooltip(250, 10)
+
+        # 悬停跟踪
+        self.hovered_cell: Optional[GridCell] = None
+
+        # 种子下拉菜单状态
+        self.seed_dropdown_visible = False
+        self.seed_dropdown_items: list = []
+        self.seed_dropdown_rect = pygame.Rect(0, 0, 0, 0)
+
+        # 浮动提示
+        self.toast = Toast()
 
         # 字体
-        self.font = pygame.font.SysFont("microsoftyahei", 16)
-        self.title_font = pygame.font.SysFont("microsoftyahei", 20, bold=True)
+        from src.utils.font_manager import get_font
+        self.font = get_font(18)
+        self.title_font = get_font(22, bold=True)
 
         # 创建UI元素
         self._create_ui_elements()
@@ -63,57 +76,61 @@ class GameScreen:
         grid_rows = plots_config.get("grid_rows", 8)
         grid_cols = plots_config.get("grid_cols", 8)
 
-        # 创建地块列表（8x8=64个）
         for i in range(grid_rows * grid_cols):
             row = i // grid_cols
             col = i % grid_cols
             plot = Plot(i, col, row, self.plots_config)
-
-            # 前几个地块默认解锁
             if i < initial_count:
                 plot.is_unlocked = True
-
             self.player.add_plot(plot)
 
     def _create_ui_elements(self) -> None:
         """创建UI元素"""
         plots_config = self.game_config.get("plots", {})
         cell_size = plots_config.get("cell_size", 50)
-        grid_start_x = 50
-        grid_start_y = 100
+        self.grid_start_x = 50
+        self.grid_start_y = 192
+
+        # 计算农田右边缘（用于进度条和按钮定位）
+        grid_right_edge = self.grid_start_x + 7 * (cell_size + 5) + cell_size  # x=640
 
         # 创建地块网格
         for plot in self.player.plots:
-            x = grid_start_x + plot.x * (cell_size + 5)
-            y = grid_start_y + plot.y * (cell_size + 5)
+            x = self.grid_start_x + plot.x * (cell_size + 5)
+            y = self.grid_start_y + plot.y * (cell_size + 5)
             cell = GridCell(x, y, cell_size, plot.plot_id)
-
-            # 设置状态
             cell.set_locked(not plot.is_unlocked)
             if plot.crop:
                 cell.set_text(plot.crop.display_name)
-
-            # 设置回调
             cell.on_click = self._on_plot_click
             cell.on_hover = self._on_plot_hover
-
             self.grid_cells.append(cell)
 
-        # 创建按钮
-        button_x = 600
-        self.shop_btn = Button(button_x, 100, 120, 40, "商店", self._on_shop)
-        self.inventory_btn = Button(button_x, 160, 120, 40, "仓库", self._on_inventory)
-        self.codex_btn = Button(button_x, 220, 120, 40, "图鉴", self._on_codex)
-        self.log_btn = Button(button_x, 280, 120, 40, "日志", self._on_log)
+        # 一键收获/播种按钮（农田上方）
+        self.harvest_all_btn = Button(50, 145, 100, 30, "一键收获", self._on_harvest_all, font_size=18)
+        self.plant_all_btn = Button(160, 145, 100, 30, "一键播种", self._on_plant_all, font_size=18)
+
+        # 右侧功能按钮（居中于农田右边缘和屏幕右边缘之间）
+        button_width = 120
+        screen_width = self.game_config.get("ui", {}).get("window_width", 1024)
+        button_x = (grid_right_edge + screen_width) // 2 - button_width // 2  # x=772
+        self.shop_btn = Button(button_x, 175, button_width, 40, "商店", self._on_shop)
+        self.inventory_btn = Button(button_x, 225, button_width, 40, "仓库", self._on_inventory)
+        self.codex_btn = Button(button_x, 275, button_width, 40, "图鉴", self._on_codex)
+        self.log_btn = Button(button_x, 325, button_width, 40, "日志", self._on_log)
+        self.save_btn = Button(button_x, 375, button_width, 40, "保存游戏", self._on_save)
+        self.quit_btn = Button(button_x, 425, button_width, 40, "退出游戏", self._on_quit)
 
         self.buttons = [
+            self.harvest_all_btn, self.plant_all_btn,
             self.shop_btn, self.inventory_btn,
-            self.codex_btn, self.log_btn
+            self.codex_btn, self.log_btn,
+            self.save_btn, self.quit_btn
         ]
 
-        # 创建技能进度条
+        # 创建经验进度条（等级信息下方，右端对齐农田右边缘）
         self.exp_bar = ProgressBar(
-            button_x, 350, 200, 20,
+            50, 108, grid_right_edge - 50, 20,
             self.player.get_exp_for_next_level(),
             show_text=True
         )
@@ -121,18 +138,15 @@ class GameScreen:
         # 创建日志面板
         self.log_panel = LogPanel(200, 100, 600, 400)
 
-    def _on_plot_click(self, cell: GridCell) -> None:
-        """地块点击回调
+    # ========== 收获/种植 ==========
 
-        Args:
-            cell: 被点击的网格单元
-        """
+    def _on_plot_click(self, cell: GridCell) -> None:
+        """地块点击回调"""
         plot = self.player.get_plot(cell.cell_id)
         if not plot:
             return
 
         if not plot.is_unlocked:
-            # 尝试解锁地块
             success, message = plot.unlock(
                 self.player.farming_level,
                 self.player.gold
@@ -147,78 +161,256 @@ class GameScreen:
                 logger.info(f"解锁地块 {plot.plot_id}")
             else:
                 logger.info(f"无法解锁地块 {plot.plot_id}: {message}")
-        elif plot.crop and plot.crop.current_stage.value == "harvestable":
-            # 收获作物
+                self._show_toast(message)
+        elif plot.crop and plot.crop.current_stage == CropStage.HARVESTABLE:
+            crop = plot.crop  # 保存引用，harvest后plot.crop会被置空
             rewards = plot.harvest()
             if rewards:
                 self.player.add_gold(rewards["gold"])
                 self.player.add_farming_exp(rewards["exp"])
-                plot.crop.add_mastery_exp(rewards["mastery_exp"])
+                crop.add_mastery_exp(rewards["mastery_exp"])
                 cell.set_text("")
                 logger.info(f"收获作物，获得: {rewards}")
+                self._show_toast(f"收获了 {crop.name}，获得 {rewards['gold']} 金币")
 
-    def _on_plot_hover(self, cell: GridCell) -> None:
-        """地块悬停回调
+    def _on_harvest_all(self) -> None:
+        """一键收获"""
+        count = 0
+        total_gold = 0
+        total_exp = 0
 
-        Args:
-            cell: 悬停的网格单元
-        """
-        plot = self.player.get_plot(cell.cell_id)
-        if not plot:
+        for i, plot in enumerate(self.player.plots):
+            if not plot.is_unlocked or not plot.crop:
+                continue
+            if plot.crop.current_stage != CropStage.HARVESTABLE:
+                continue
+
+            crop = plot.crop
+            rewards = plot.harvest()
+            if rewards:
+                self.player.add_gold(rewards["gold"])
+                self.player.add_farming_exp(rewards["exp"])
+                crop.add_mastery_exp(rewards["mastery_exp"])
+                total_gold += rewards["gold"]
+                total_exp += rewards["exp"]
+                count += 1
+
+                if i < len(self.grid_cells):
+                    self.grid_cells[i].set_text("")
+
+        if count > 0:
+            game_logger.add_game_log(
+                f"一键收获了 {count} 个作物，获得 {total_gold} 金币、{total_exp} 经验",
+                "success"
+            )
+        else:
+            game_logger.add_game_log("没有可收获的作物", "warning")
+            self._show_toast("没有可收获的作物")
+
+    def _on_plant_all(self) -> None:
+        """一键播种"""
+        seed_items = self.player.inventory.get_items_by_type("seed")
+
+        if not seed_items:
+            game_logger.add_game_log("仓库中暂无种子", "warning")
+            self._show_toast("仓库中暂无种子")
             return
 
-        # 构建提示信息
+        if len(seed_items) == 1:
+            # 只有一种种子，直接播种
+            self._execute_plant(seed_items[0])
+        else:
+            # 多种种子，显示下拉菜单
+            self.seed_dropdown_items = seed_items
+            self.seed_dropdown_visible = True
+            # 下拉菜单位置：按钮下方
+            self.seed_dropdown_rect = pygame.Rect(160, 175, 200, len(seed_items) * 30 + 10)
+
+    def _execute_plant(self, seed_item) -> None:
+        """执行播种逻辑"""
+        crop_id = seed_item.item_id.replace("seed_", "")
+        crop_config = self.crops_config.get(crop_id)
+        if not crop_config:
+            return
+
+        crop_level = crop_config["level"]
+        empty_plots = self.player.get_empty_plots()
+        planted_count = 0
+        skipped_low_level = 0
+
+        for plot in empty_plots:
+            if plot.level < crop_level:
+                skipped_low_level += 1
+                continue
+            if self.player.inventory.get_item_quantity(seed_item.item_id) <= 0:
+                break
+            crop = Crop(crop_id, crop_config)
+            if plot.plant(crop):
+                self.player.inventory.remove_item(seed_item.item_id, 1)
+                planted_count += 1
+
+        if planted_count > 0:
+            game_logger.add_game_log(
+                f"一键播种了 {crop_config['name']} x{planted_count}",
+                "info"
+            )
+            self._show_toast(f"播种了 {crop_config['name']} x{planted_count}")
+        elif not empty_plots:
+            game_logger.add_game_log("没有可播种的空闲地块", "warning")
+            self._show_toast("没有可播种的空闲地块")
+        elif skipped_low_level > 0:
+            msg = f"地块等级不足，需要等级 {crop_level}"
+            game_logger.add_game_log(msg, "warning")
+            self._show_toast(msg)
+        else:
+            game_logger.add_game_log("没有可播种的空闲地块", "warning")
+            self._show_toast("没有可播种的空闲地块")
+
+        self.seed_dropdown_visible = False
+
+    # ========== 保存/退出 ==========
+
+    def _on_save(self) -> None:
+        """保存游戏"""
+        save_manager = self.ui_manager.game.save_manager
+        success = save_manager.save_game(self.player)
+        if success:
+            game_logger.add_game_log("游戏已保存", "success")
+            self._show_toast("游戏已保存")
+        else:
+            game_logger.add_game_log("保存失败", "error")
+            self._show_toast("保存失败")
+
+    def _on_quit(self) -> None:
+        """退出游戏（先保存）"""
+        save_manager = self.ui_manager.game.save_manager
+        save_manager.save_game(self.player)
+        game_logger.add_game_log("游戏已保存，退出中...", "info")
+        self.ui_manager.game.running = False
+
+    # ========== 导航 ==========
+
+    def _on_shop(self) -> None:
+        self.ui_manager.switch_screen("shop")
+
+    def _on_inventory(self) -> None:
+        self.ui_manager.switch_screen("inventory")
+
+    def _on_codex(self) -> None:
+        self.ui_manager.switch_screen("codex")
+
+    def _on_log(self) -> None:
+        self.log_panel.toggle()
+
+    # ========== 浮动提示 ==========
+
+    def _show_toast(self, message: str, duration: float = 3.0) -> None:
+        """显示浮动提示
+
+        Args:
+            message: 提示内容
+            duration: 显示时长（秒）
+        """
+        self.toast.show(message, duration)
+
+    # ========== 属性卡片 ==========
+
+    def _on_plot_hover(self, cell: GridCell) -> None:
+        """地块悬停回调"""
+        self.hovered_cell = cell
+        self._update_tooltip_content()
+
+    def _update_tooltip_content(self) -> None:
+        """更新提示框内容（供悬停回调和update复用）"""
+        if self.hovered_cell is None:
+            self.tooltip.hide()
+            return
+
+        plot = self.player.get_plot(self.hovered_cell.cell_id)
+        if not plot:
+            self.tooltip.hide()
+            return
+
         title = f"地块 {plot.plot_id + 1}"
         lines = []
 
         if not plot.is_unlocked:
             req = self.plots_config.get("unlock_requirements", {})
             plot_req = req.get(str(plot.plot_id), {})
-            lines.append(f"状态: 未解锁")
+            lines.append("状态: 未解锁")
             lines.append(f"需要等级: {plot_req.get('level', '?')}")
             lines.append(f"需要金币: {plot_req.get('cost', '?')}")
+            self.tooltip.clear_progress()
         else:
             lines.append(f"等级: {plot.level}")
             lines.append(f"状态: {'已种植' if plot.crop else '空闲'}")
             if plot.crop:
-                lines.append(f"作物: {plot.crop.name}")
-                lines.append(f"阶段: {plot.crop.current_stage_name}")
-                lines.append(f"进度: {int(plot.crop.progress_percentage * 100)}%")
+                crop = plot.crop
+                lines.append(f"作物: {crop.name}")
+                lines.append(f"阶段: {crop.current_stage_name}")
 
-        # 显示提示框
+                # 计算总时长和剩余时间
+                total_duration = sum(
+                    stage["duration"] for stage in crop.growth_stages.values()
+                )
+                remaining = max(0, total_duration - crop.total_grown_time)
+
+                # 计算阶段刻度（每个阶段结束位置作为刻度）
+                ticks = []
+                cumulative = 0.0
+                for stage_key in ["sprout", "growing", "mature"]:
+                    if stage_key in crop.growth_stages:
+                        cumulative += crop.growth_stages[stage_key]["duration"]
+                        pos = cumulative / total_duration if total_duration > 0 else 1.0
+                        label = crop.growth_stages[stage_key].get("name", stage_key)
+                        ticks.append((pos, label))
+
+                if crop.current_stage == CropStage.HARVESTABLE:
+                    # 可收获：金色进度条，底部显示"可以收获！"
+                    lines.append(f"总生长时间: {int(total_duration)}秒")
+                    self.tooltip.set_progress(
+                        1.0, ticks,
+                        bar_color=Tooltip.COLOR_BAR_HARVESTABLE,
+                        bottom_text="可以收获！"
+                    )
+                else:
+                    lines.append(f"进度: {int(crop.total_progress * 100)}%")
+                    lines.append(f"剩余时间: {int(remaining)}秒")
+                    self.tooltip.set_progress(crop.total_progress, ticks)
+            else:
+                self.tooltip.clear_progress()
+
+        # 跟随鼠标更新位置
         mouse_pos = pygame.mouse.get_pos()
         self.tooltip.show(mouse_pos[0] + 20, mouse_pos[1], title, lines)
 
-    def _on_shop(self) -> None:
-        """商店按钮回调"""
-        self.ui_manager.switch_screen("shop")
-
-    def _on_inventory(self) -> None:
-        """仓库按钮回调"""
-        self.ui_manager.switch_screen("inventory")
-
-    def _on_codex(self) -> None:
-        """图鉴按钮回调"""
-        self.ui_manager.switch_screen("codex")
-
-    def _on_log(self) -> None:
-        """日志按钮回调"""
-        self.log_panel.toggle()
+    # ========== 生命周期 ==========
 
     def on_enter(self) -> None:
-        """进入界面"""
         logger.info("进入主游戏界面")
 
     def on_exit(self) -> None:
-        """退出界面"""
         logger.info("退出主游戏界面")
 
     def handle_event(self, event: pygame.event.Event) -> None:
-        """处理事件
+        """处理事件"""
+        # 种子下拉菜单事件优先处理
+        if self.seed_dropdown_visible:
+            if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+                if self.seed_dropdown_rect.collidepoint(event.pos):
+                    # 点击了下拉菜单项
+                    rel_y = event.pos[1] - self.seed_dropdown_rect.y - 5
+                    idx = rel_y // 30
+                    if 0 <= idx < len(self.seed_dropdown_items):
+                        self._execute_plant(self.seed_dropdown_items[idx])
+                    return
+                else:
+                    # 点击外部关闭
+                    self.seed_dropdown_visible = False
+            elif event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE:
+                self.seed_dropdown_visible = False
+            return
 
-        Args:
-            event: Pygame事件
-        """
         # 处理日志面板事件
         if self.log_panel.handle_event(event):
             return
@@ -231,23 +423,19 @@ class GameScreen:
         for cell in self.grid_cells:
             cell.handle_event(event)
 
-        # 处理鼠标移动（更新提示框）
+        # 鼠标移出地块时清除悬停
         if event.type == pygame.MOUSEMOTION:
-            # 检查是否悬停在地块上
             hovered = False
             for cell in self.grid_cells:
                 if cell.rect.collidepoint(event.pos):
                     hovered = True
                     break
             if not hovered:
+                self.hovered_cell = None
                 self.tooltip.hide()
 
     def update(self, delta_time: float) -> None:
-        """更新界面
-
-        Args:
-            delta_time: 帧间隔时间
-        """
+        """更新界面"""
         # 更新地块状态
         for plot in self.player.plots:
             plot.update(delta_time)
@@ -259,35 +447,39 @@ class GameScreen:
                 cell.set_locked(not plot.is_unlocked)
                 if plot.crop:
                     cell.set_text(plot.crop.display_name)
+                    cell.set_crop_stage(plot.crop.current_stage.value)
                 else:
                     cell.set_text("")
+                    cell.set_crop_stage(None)
 
         # 更新经验进度条
         self.exp_bar.set_max_value(self.player.get_exp_for_next_level())
         self.exp_bar.set_value(self.player.farming_exp)
 
-    def render(self, surface: pygame.Surface) -> None:
-        """渲染界面
+        # 实时更新悬停地块的属性卡片
+        if self.hovered_cell is not None:
+            self._update_tooltip_content()
 
-        Args:
-            surface: 渲染表面
-        """
-        # 绘制背景
+        # 更新浮动提示
+        self.toast.update(delta_time)
+
+    def render(self, surface: pygame.Surface) -> None:
+        """渲染界面"""
         surface.fill((40, 30, 20))
 
         # 绘制标题
         title_text = self.title_font.render("放置农场", True, (255, 220, 100))
         surface.blit(title_text, (50, 30))
 
-        # 绘制玩家信息
-        info_lines = [
-            f"金币: {self.player.gold}",
-            f"种植等级: {self.player.farming_level}",
-            f"经验: {self.player.farming_exp}/{self.player.get_exp_for_next_level()}"
-        ]
-        for i, line in enumerate(info_lines):
-            text = self.font.render(line, True, (255, 255, 255))
-            surface.blit(text, (600, 350 + i * 25))
+        # 绘制金币信息（进度条上方）
+        gold_text = f"金币: {self.player.gold}"
+        gold_surface = self.font.render(gold_text, True, (255, 220, 100))
+        surface.blit(gold_surface, (50, 58))
+
+        # 绘制种植等级和经验（金币下方，左对齐）
+        level_exp_text = f"种植等级: {self.player.farming_level}  经验: {self.player.farming_exp}/{self.player.get_exp_for_next_level()}"
+        text_surface = self.font.render(level_exp_text, True, (255, 255, 255))
+        surface.blit(text_surface, (50, 84))
 
         # 绘制地块网格
         for cell in self.grid_cells:
@@ -303,5 +495,45 @@ class GameScreen:
         # 绘制提示框
         self.tooltip.render(surface)
 
+        # 绘制种子下拉菜单
+        if self.seed_dropdown_visible:
+            self._render_seed_dropdown(surface)
+
         # 绘制日志面板
         self.log_panel.render(surface)
+
+        # 绘制浮动提示
+        self.toast.render(surface)
+
+    def _render_seed_dropdown(self, surface: pygame.Surface) -> None:
+        """渲染种子选择下拉菜单"""
+        # 半透明背景
+        dropdown_surface = pygame.Surface(
+            (self.seed_dropdown_rect.width, self.seed_dropdown_rect.height),
+            pygame.SRCALPHA
+        )
+        dropdown_surface.fill((50, 50, 50, 230))
+
+        for i, item in enumerate(self.seed_dropdown_items):
+            y = 5 + i * 30
+            # 悬停高亮
+            mouse_pos = pygame.mouse.get_pos()
+            item_rect = pygame.Rect(
+                self.seed_dropdown_rect.x,
+                self.seed_dropdown_rect.y + y,
+                self.seed_dropdown_rect.width, 30
+            )
+            if item_rect.collidepoint(mouse_pos):
+                pygame.draw.rect(dropdown_surface, (80, 80, 80, 200), (0, y, self.seed_dropdown_rect.width, 30))
+
+            # 文字（显示完整种子名称）
+            text = self.font.render(f"{item.name} × {item.quantity}", True, (255, 255, 255))
+            dropdown_surface.blit(text, (10, y + 6))
+
+        # 边框
+        pygame.draw.rect(
+            dropdown_surface, (150, 150, 150),
+            dropdown_surface.get_rect(), 1
+        )
+
+        surface.blit(dropdown_surface, self.seed_dropdown_rect)

@@ -15,7 +15,7 @@
         "max_count": 64,
         "grid_rows": 8,
         "grid_cols": 8,
-        "cell_size": 50
+        "cell_size": 80
     },
     "mastery": {
         "max_level": 99,
@@ -24,7 +24,7 @@
     },
     "ui": {
         "window_width": 1024,
-        "window_height": 768,
+        "window_height": 952,
         "fps": 60
     }
 }

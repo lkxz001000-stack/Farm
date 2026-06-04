@@ -4,6 +4,7 @@ import logging
 import pygame
 from typing import List, Dict, Any
 
+from src.ui.widgets.button import Button
 from src.utils.logger import game_logger
 
 logger = logging.getLogger(__name__)
@@ -34,11 +35,20 @@ class LogPanel:
         self.visible = False
 
         # 字体
-        self.font = pygame.font.SysFont("microsoftyahei", 12)
+        from src.utils.font_manager import get_font
+        self.font = get_font(16)
 
         # 滚动位置
         self.scroll_offset = 0
-        self.max_visible_lines = height // 18
+        self.line_height = 20
+        self.max_visible_lines = height // self.line_height
+
+        # 关闭按钮（面板右上角）
+        btn_size = 28
+        self.close_btn = Button(
+            x + width - btn_size - 6, y + 6,
+            btn_size, btn_size, "X", self.hide, font_size=16
+        )
 
         logger.debug(f"创建日志面板: ({x}, {y})")
 
@@ -78,6 +88,10 @@ class LogPanel:
         """
         if not self.visible:
             return False
+
+        # 处理关闭按钮事件
+        if self.close_btn.handle_event(event):
+            return True
 
         if event.type == pygame.KEYDOWN:
             if event.key == pygame.K_ESCAPE:
@@ -151,7 +165,7 @@ class LogPanel:
             text = f"[{timestamp}] {message}"
             text_surface = self.font.render(text, True, color)
             panel_surface.blit(text_surface, (10, y))
-            y += 18
+            y += self.line_height
 
         # 绘制边框
         pygame.draw.rect(
@@ -163,3 +177,6 @@ class LogPanel:
 
         # 绘制到屏幕
         surface.blit(panel_surface, self.rect)
+
+        # 绘制关闭按钮
+        self.close_btn.render(surface)

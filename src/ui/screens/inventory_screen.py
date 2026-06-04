@@ -32,8 +32,9 @@ class InventoryScreen:
         self.game_config = config_loader.get_config("game")
 
         # 字体
-        self.font = pygame.font.SysFont("microsoftyahei", 16)
-        self.title_font = pygame.font.SysFont("microsoftyahei", 24, bold=True)
+        from src.utils.font_manager import get_font
+        self.font = get_font(18)
+        self.title_font = get_font(26, bold=True)
 
         # 提示框
         self.tooltip = Tooltip(250, 10)
@@ -48,8 +49,8 @@ class InventoryScreen:
 
     def _create_ui_elements(self) -> None:
         """创建UI元素"""
-        # 返回按钮
-        self.back_btn = Button(50, 50, 100, 40, "返回", self._on_back)
+        # 返回按钮（右上角）
+        self.back_btn = Button(874, 20, 100, 40, "返回", self._on_back)
 
         # 一键播种按钮
         self.plant_all_btn = Button(
@@ -215,7 +216,7 @@ class InventoryScreen:
 
         # 绘制标题
         title_text = self.title_font.render("仓库", True, (255, 220, 100))
-        surface.blit(title_text, (50, 70))
+        surface.blit(title_text, (50, 30))
 
         # 绘制返回按钮
         self.back_btn.render(surface)

@@ -30,7 +30,7 @@ class Game:
     STATE_CODEX = "codex"
     STATE_PAUSED = "paused"
 
-    def __init__(self, width: int = 1024, height: int = 768):
+    def __init__(self, width: int = 1024, height: int = 952):
         """初始化游戏
 
         Args:

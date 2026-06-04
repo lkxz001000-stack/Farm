@@ -1,7 +1,8 @@
 {
   "permissions": {
     "allow": [
-      "Bash(uv add *)"
+      "Bash(uv add *)",
+      "Bash(timeout 5 python main.py)"
     ]
   }
 }
