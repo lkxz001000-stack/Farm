@@ -36,6 +36,9 @@ class GameScreen:
         # 玩家数据
         self.player = Player()
 
+        # 当前存档栏位（1/2/3 从存档加载进入，None 从新游戏进入）
+        self.current_save_slot: Optional[int] = None
+
         # 加载配置
         self.game_config = config_loader.get_config("game")
         self.crops_config = config_loader.get_config("crops")
@@ -55,6 +58,9 @@ class GameScreen:
         self.seed_dropdown_visible = False
         self.seed_dropdown_items: list = []
         self.seed_dropdown_rect = pygame.Rect(0, 0, 0, 0)
+
+        # 退出确认弹窗状态
+        self.quit_confirm_visible = False
 
         # 浮动提示
         self.toast = Toast()
@@ -127,6 +133,11 @@ class GameScreen:
             self.codex_btn, self.log_btn,
             self.save_btn, self.quit_btn
         ]
+
+        # 退出确认弹窗按钮
+        self.quit_save_btn = Button(0, 0, 130, 40, "保存并退出", self._on_quit_save)
+        self.quit_nosave_btn = Button(0, 0, 130, 40, "直接退出", self._on_quit_nosave)
+        self.quit_cancel_btn = Button(0, 0, 100, 40, "取消", self._on_quit_cancel)
 
         # 创建经验进度条（等级信息下方，右端对齐农田右边缘）
         self.exp_bar = ProgressBar(
@@ -272,23 +283,57 @@ class GameScreen:
 
     def _on_save(self) -> None:
         """保存游戏"""
-        save_manager = self.ui_manager.game.save_manager
-        success = save_manager.save_game(self.player)
-        if success:
-            game_logger.add_game_log("游戏已保存", "success")
-            self._show_toast("游戏已保存")
+        if self.current_save_slot:
+            # 已有存档栏位，直接保存到该栏位
+            save_manager = self.ui_manager.game.save_manager
+            success = save_manager.save_game(self.player, self.current_save_slot)
+            if success:
+                game_logger.add_game_log("游戏已保存", "success")
+                self._show_toast("游戏已保存")
+            else:
+                game_logger.add_game_log("保存失败", "error")
+                self._show_toast("保存失败")
         else:
-            game_logger.add_game_log("保存失败", "error")
-            self._show_toast("保存失败")
+            # 无存档栏位，弹出栏位选择界面
+            self._show_save_slot_screen(after_save="none")
 
     def _on_quit(self) -> None:
-        """退出游戏（先保存）"""
-        save_manager = self.ui_manager.game.save_manager
-        save_manager.save_game(self.player)
-        game_logger.add_game_log("游戏已保存，退出中...", "info")
+        """退出游戏（弹出确认弹窗）"""
+        self.quit_confirm_visible = True
+
+    def _on_quit_save(self) -> None:
+        """退出确认：保存并退出"""
+        self.quit_confirm_visible = False
+        if self.current_save_slot:
+            # 已有存档栏位，直接保存后退出
+            save_manager = self.ui_manager.game.save_manager
+            save_manager.save_game(self.player, self.current_save_slot)
+            game_logger.add_game_log("游戏已保存，退出中...", "info")
+            self.ui_manager.game.running = False
+        else:
+            # 无存档栏位，弹出栏位选择界面，保存后再退出
+            self._show_save_slot_screen(after_save="quit")
+
+    def _on_quit_nosave(self) -> None:
+        """退出确认：直接退出"""
+        self.quit_confirm_visible = False
         self.ui_manager.game.running = False
 
+    def _on_quit_cancel(self) -> None:
+        """退出确认：取消"""
+        self.quit_confirm_visible = False
+
     # ========== 导航 ==========
+
+    def _show_save_slot_screen(self, after_save: str = "none") -> None:
+        """弹出存档栏位选择界面
+
+        Args:
+            after_save: 保存后行为，"none" = 仅保存, "quit" = 保存后退出
+        """
+        save_slot_screen = self.ui_manager.screens.get("save_slot")
+        save_slot_screen.set_mode("save", after_save=after_save)
+        self.ui_manager.switch_screen("save_slot")
 
     def _on_shop(self) -> None:
         self.ui_manager.switch_screen("shop")
@@ -394,6 +439,16 @@ class GameScreen:
 
     def handle_event(self, event: pygame.event.Event) -> None:
         """处理事件"""
+        # 退出确认弹窗事件优先处理
+        if self.quit_confirm_visible:
+            if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+                self.quit_save_btn.handle_event(event)
+                self.quit_nosave_btn.handle_event(event)
+                self.quit_cancel_btn.handle_event(event)
+            elif event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE:
+                self.quit_confirm_visible = False
+            return
+
         # 种子下拉菜单事件优先处理
         if self.seed_dropdown_visible:
             if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
@@ -495,6 +550,10 @@ class GameScreen:
         # 绘制提示框
         self.tooltip.render(surface)
 
+        # 绘制退出确认弹窗
+        if self.quit_confirm_visible:
+            self._render_quit_dialog(surface)
+
         # 绘制种子下拉菜单
         if self.seed_dropdown_visible:
             self._render_seed_dropdown(surface)
@@ -537,3 +596,43 @@ class GameScreen:
         )
 
         surface.blit(dropdown_surface, self.seed_dropdown_rect)
+
+    def _render_quit_dialog(self, surface: pygame.Surface) -> None:
+        """渲染退出确认弹窗"""
+        screen_w, screen_h = surface.get_size()
+
+        # 半透明遮罩
+        overlay = pygame.Surface((screen_w, screen_h), pygame.SRCALPHA)
+        overlay.fill((0, 0, 0, 150))
+        surface.blit(overlay, (0, 0))
+
+        # 对话框
+        dialog_w, dialog_h = 480, 180
+        dialog_x = (screen_w - dialog_w) // 2
+        dialog_y = (screen_h - dialog_h) // 2
+
+        dialog = pygame.Surface((dialog_w, dialog_h), pygame.SRCALPHA)
+        dialog.fill((50, 50, 50, 240))
+
+        # 提示文字
+        msg_text = self.font.render("是否保存游戏？", True, (255, 255, 255))
+        msg_rect = msg_text.get_rect(centerx=dialog_w // 2, y=40)
+        dialog.blit(msg_text, msg_rect)
+
+        # 按钮位置
+        btn_y = 110
+        self.quit_save_btn.rect.centerx = dialog_x + dialog_w // 2 - 160
+        self.quit_save_btn.rect.y = dialog_y + btn_y
+        self.quit_nosave_btn.rect.centerx = dialog_x + dialog_w // 2
+        self.quit_nosave_btn.rect.y = dialog_y + btn_y
+        self.quit_cancel_btn.rect.centerx = dialog_x + dialog_w // 2 + 160
+        self.quit_cancel_btn.rect.y = dialog_y + btn_y
+
+        # 边框
+        pygame.draw.rect(dialog, (200, 200, 200), dialog.get_rect(), 1)
+        surface.blit(dialog, (dialog_x, dialog_y))
+
+        # 绘制按钮
+        self.quit_save_btn.render(surface)
+        self.quit_nosave_btn.render(surface)
+        self.quit_cancel_btn.render(surface)

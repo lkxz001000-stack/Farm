@@ -5,7 +5,6 @@ import pygame
 from typing import TYPE_CHECKING
 
 from src.ui.widgets.button import Button
-from src.utils.logger import game_logger
 
 if TYPE_CHECKING:
     from src.ui.ui_manager import UIManager
@@ -63,28 +62,18 @@ class WelcomeScreen:
     def _on_new_game(self) -> None:
         """新游戏按钮回调"""
         logger.info("开始新游戏")
+        # 重置存档栏位，确保新游戏不会沿用之前的栏位
+        game_screen = self.ui_manager.screens.get("game")
+        if game_screen:
+            game_screen.current_save_slot = None
         self.ui_manager.switch_screen("game")
 
     def _on_load_game(self) -> None:
         """载入游戏按钮回调"""
         logger.info("载入游戏")
-
-        # 尝试加载存档
-        save_manager = self.ui_manager.game.save_manager
-        player = save_manager.load_game(slot=1)
-
-        if player:
-            # 存档存在，加载到游戏界面
-            game_screen = self.ui_manager.screens.get("game")
-            if game_screen:
-                game_screen.player = player
-            self.ui_manager.switch_screen("game")
-            game_logger.add_game_log("游戏存档已加载", "info")
-        else:
-            # 存档不存在，提示并开始新游戏
-            logger.info("未找到存档，开始新游戏")
-            game_logger.add_game_log("未找到存档，开始新游戏", "warning")
-            self.ui_manager.switch_screen("game")
+        save_slot_screen = self.ui_manager.screens.get("save_slot")
+        save_slot_screen.set_mode("load")
+        self.ui_manager.switch_screen("save_slot")
 
     def _on_quit(self) -> None:
         """退出游戏按钮回调"""

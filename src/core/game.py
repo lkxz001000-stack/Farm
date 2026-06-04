@@ -13,6 +13,7 @@ from src.ui.screens.game_screen import GameScreen
 from src.ui.screens.shop_screen import ShopScreen
 from src.ui.screens.inventory_screen import InventoryScreen
 from src.ui.screens.codex_screen import CodexScreen
+from src.ui.screens.save_slot_screen import SaveSlotScreen
 from src.utils.logger import game_logger
 from src.utils.config_loader import config_loader
 
@@ -90,6 +91,7 @@ class Game:
         self.ui_manager.register_screen("shop", ShopScreen(self.ui_manager))
         self.ui_manager.register_screen("inventory", InventoryScreen(self.ui_manager))
         self.ui_manager.register_screen("codex", CodexScreen(self.ui_manager))
+        self.ui_manager.register_screen("save_slot", SaveSlotScreen(self.ui_manager))
 
         # 初始显示欢迎界面
         self.ui_manager.switch_screen("welcome")
@@ -123,12 +125,12 @@ class Game:
 
     def _on_quit(self) -> None:
         """退出游戏处理"""
-        # 检查是否在游戏中
         game_screen = self.ui_manager.screens.get("game")
         if game_screen and hasattr(game_screen, 'player'):
-            # 保存游戏
-            self.save_manager.save_game(game_screen.player)
-            game_logger.add_game_log("游戏已自动保存", "info")
+            # 有存档栏位时自动保存，无栏位时不保存（由 GameScreen 弹出栏位选择）
+            if hasattr(game_screen, 'current_save_slot') and game_screen.current_save_slot:
+                self.save_manager.save_game(game_screen.player, game_screen.current_save_slot)
+                game_logger.add_game_log("游戏已自动保存", "info")
 
         self.running = False
         logger.info("收到退出事件")
