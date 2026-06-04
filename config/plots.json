@@ -1,0 +1,120 @@
+{
+    "plot_levels": {
+        "1": {
+            "upgrade_cost": 0,
+            "growth_speed_bonus": 1.0,
+            "reward_bonus": 1.0
+        },
+        "2": {
+            "upgrade_cost": 50,
+            "growth_speed_bonus": 1.1,
+            "reward_bonus": 1.1
+        },
+        "3": {
+            "upgrade_cost": 150,
+            "growth_speed_bonus": 1.2,
+            "reward_bonus": 1.2
+        },
+        "4": {
+            "upgrade_cost": 300,
+            "growth_speed_bonus": 1.3,
+            "reward_bonus": 1.3
+        },
+        "5": {
+            "upgrade_cost": 500,
+            "growth_speed_bonus": 1.4,
+            "reward_bonus": 1.4
+        },
+        "6": {
+            "upgrade_cost": 800,
+            "growth_speed_bonus": 1.5,
+            "reward_bonus": 1.5
+        },
+        "7": {
+            "upgrade_cost": 1200,
+            "growth_speed_bonus": 1.6,
+            "reward_bonus": 1.6
+        },
+        "8": {
+            "upgrade_cost": 1800,
+            "growth_speed_bonus": 1.7,
+            "reward_bonus": 1.7
+        },
+        "9": {
+            "upgrade_cost": 2500,
+            "growth_speed_bonus": 1.8,
+            "reward_bonus": 1.8
+        },
+        "10": {
+            "upgrade_cost": 3500,
+            "growth_speed_bonus": 2.0,
+            "reward_bonus": 2.0
+        }
+    },
+    "unlock_requirements": {
+        "1": {"level": 1, "cost": 0},
+        "2": {"level": 1, "cost": 10},
+        "3": {"level": 1, "cost": 20},
+        "4": {"level": 2, "cost": 50},
+        "5": {"level": 2, "cost": 80},
+        "6": {"level": 3, "cost": 120},
+        "7": {"level": 3, "cost": 180},
+        "8": {"level": 4, "cost": 250},
+        "9": {"level": 4, "cost": 350},
+        "10": {"level": 5, "cost": 500},
+        "11": {"level": 5, "cost": 700},
+        "12": {"level": 6, "cost": 1000},
+        "13": {"level": 6, "cost": 1500},
+        "14": {"level": 7, "cost": 2000},
+        "15": {"level": 7, "cost": 2500},
+        "16": {"level": 8, "cost": 3000},
+        "17": {"level": 8, "cost": 3500},
+        "18": {"level": 9, "cost": 4000},
+        "19": {"level": 9, "cost": 4500},
+        "20": {"level": 10, "cost": 5000},
+        "21": {"level": 10, "cost": 5500},
+        "22": {"level": 11, "cost": 6000},
+        "23": {"level": 11, "cost": 6500},
+        "24": {"level": 12, "cost": 7000},
+        "25": {"level": 12, "cost": 7500},
+        "26": {"level": 13, "cost": 8000},
+        "27": {"level": 13, "cost": 8500},
+        "28": {"level": 14, "cost": 9000},
+        "29": {"level": 14, "cost": 9500},
+        "30": {"level": 15, "cost": 10000},
+        "31": {"level": 15, "cost": 11000},
+        "32": {"level": 16, "cost": 12000},
+        "33": {"level": 16, "cost": 13000},
+        "34": {"level": 17, "cost": 14000},
+        "35": {"level": 17, "cost": 15000},
+        "36": {"level": 18, "cost": 16000},
+        "37": {"level": 18, "cost": 17000},
+        "38": {"level": 19, "cost": 18000},
+        "39": {"level": 19, "cost": 19000},
+        "40": {"level": 20, "cost": 20000},
+        "41": {"level": 20, "cost": 22000},
+        "42": {"level": 21, "cost": 24000},
+        "43": {"level": 21, "cost": 26000},
+        "44": {"level": 22, "cost": 28000},
+        "45": {"level": 22, "cost": 30000},
+        "46": {"level": 23, "cost": 32000},
+        "47": {"level": 23, "cost": 34000},
+        "48": {"level": 24, "cost": 36000},
+        "49": {"level": 24, "cost": 38000},
+        "50": {"level": 25, "cost": 40000},
+        "51": {"level": 25, "cost": 42000},
+        "52": {"level": 26, "cost": 44000},
+        "53": {"level": 26, "cost": 46000},
+        "54": {"level": 27, "cost": 48000},
+        "55": {"level": 27, "cost": 50000},
+        "56": {"level": 28, "cost": 52000},
+        "57": {"level": 28, "cost": 54000},
+        "58": {"level": 29, "cost": 56000},
+        "59": {"level": 29, "cost": 58000},
+        "60": {"level": 30, "cost": 60000},
+        "61": {"level": 30, "cost": 65000},
+        "62": {"level": 35, "cost": 70000},
+        "63": {"level": 40, "cost": 80000},
+        "64": {"level": 50, "cost": 100000}
+    }
+}

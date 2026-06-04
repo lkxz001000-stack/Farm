@@ -1,0 +1,83 @@
+{
+    "wheat": {
+        "id": "wheat",
+        "name": "小麦",
+        "display_name": "麦",
+        "level": 1,
+        "growth_stages": {
+            "sprout": {
+                "name": "发芽期",
+                "duration": 10
+            },
+            "growing": {
+                "name": "生长期",
+                "duration": 20
+            },
+            "mature": {
+                "name": "成熟期",
+                "duration": 30
+            }
+        },
+        "rewards": {
+            "gold": 10,
+            "exp": 5,
+            "mastery_exp": 2
+        },
+        "seed_cost": 5,
+        "description": "基础作物，生长周期短"
+    },
+    "rice": {
+        "id": "rice",
+        "name": "水稻",
+        "display_name": "稻",
+        "level": 2,
+        "growth_stages": {
+            "sprout": {
+                "name": "发芽期",
+                "duration": 15
+            },
+            "growing": {
+                "name": "生长期",
+                "duration": 25
+            },
+            "mature": {
+                "name": "成熟期",
+                "duration": 40
+            }
+        },
+        "rewards": {
+            "gold": 20,
+            "exp": 10,
+            "mastery_exp": 3
+        },
+        "seed_cost": 15,
+        "description": "中级作物，产量较高"
+    },
+    "corn": {
+        "id": "corn",
+        "name": "玉米",
+        "display_name": "玉",
+        "level": 3,
+        "growth_stages": {
+            "sprout": {
+                "name": "发芽期",
+                "duration": 30
+            },
+            "growing": {
+                "name": "生长期",
+                "duration": 40
+            },
+            "mature": {
+                "name": "成熟期",
+                "duration": 50
+            }
+        },
+        "rewards": {
+            "gold": 35,
+            "exp": 20,
+            "mastery_exp": 5
+        },
+        "seed_cost": 30,
+        "description": "高级作物，收益丰厚"
+    }
+}

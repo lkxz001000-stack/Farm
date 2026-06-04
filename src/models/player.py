@@ -1,0 +1,222 @@
+"""玩家类 - 管理玩家的属性和状态"""
+
+import logging
+from typing import Dict, Any, List, Optional
+
+from src.models.inventory import Inventory
+from src.models.plot import Plot
+from src.utils.config_loader import config_loader
+
+logger = logging.getLogger(__name__)
+
+
+class Player:
+    """玩家类，管理玩家的游戏状态"""
+
+    def __init__(self):
+        """初始化玩家"""
+        # 加载配置
+        game_config = config_loader.get_config("game")
+        player_config = game_config.get("player", {})
+        inventory_config = game_config.get("inventory", {})
+        plots_config = game_config.get("plots", {})
+
+        # 基础属性
+        self.gold = player_config.get("initial_gold", 100)
+        self.farming_level = player_config.get("initial_farming_level", 1)
+        self.farming_exp = 0
+        self.max_farming_level = player_config.get("max_farming_level", 99)
+
+        # 仓库
+        self.inventory = Inventory(inventory_config.get("initial_slots", 10))
+
+        # 地块列表
+        self.plots: List[Plot] = []
+
+        # 解锁的作物列表
+        self.unlocked_crops: List[str] = ["wheat"]  # 默认解锁小麦
+
+        logger.info(f"玩家初始化完成，金币: {self.gold}，技能等级: {self.farming_level}")
+
+    def add_gold(self, amount: int) -> None:
+        """增加金币
+
+        Args:
+            amount: 增加数量
+        """
+        self.gold += amount
+        logger.debug(f"金币增加 {amount}，当前: {self.gold}")
+
+    def spend_gold(self, amount: int) -> bool:
+        """花费金币
+
+        Args:
+            amount: 花费数量
+
+        Returns:
+            是否成功
+        """
+        if self.gold < amount:
+            logger.warning(f"金币不足，需要 {amount}，当前 {self.gold}")
+            return False
+        self.gold -= amount
+        logger.debug(f"金币花费 {amount}，剩余: {self.gold}")
+        return True
+
+    def add_farming_exp(self, amount: int) -> bool:
+        """添加种植技能经验
+
+        Args:
+            amount: 经验数量
+
+        Returns:
+            是否升级
+        """
+        self.farming_exp += amount
+        logger.debug(f"种植经验增加 {amount}，当前: {self.farming_exp}")
+
+        # 检查升级
+        if self._check_level_up():
+            return True
+        return False
+
+    def _check_level_up(self) -> bool:
+        """检查是否升级
+
+        Returns:
+            是否升级
+        """
+        if self.farming_level >= self.max_farming_level:
+            return False
+
+        # 计算升级所需经验（简化公式：每级需要 level * 100 经验）
+        required_exp = self.farming_level * 100
+
+        if self.farming_exp >= required_exp:
+            self.farming_exp -= required_exp
+            self.farming_level += 1
+            logger.info(f"种植技能升级至 {self.farming_level} 级")
+            return True
+
+        return False
+
+    def get_exp_for_next_level(self) -> int:
+        """获取下一级所需经验
+
+        Returns:
+            所需经验
+        """
+        return self.farming_level * 100
+
+    def get_exp_progress(self) -> float:
+        """获取经验进度
+
+        Returns:
+            进度百分比 (0.0 - 1.0)
+        """
+        required = self.get_exp_for_next_level()
+        if required <= 0:
+            return 1.0
+        return min(self.farming_exp / required, 1.0)
+
+    def unlock_crop(self, crop_id: str) -> None:
+        """解锁作物
+
+        Args:
+            crop_id: 作物ID
+        """
+        if crop_id not in self.unlocked_crops:
+            self.unlocked_crops.append(crop_id)
+            logger.info(f"解锁新作物: {crop_id}")
+
+    def is_crop_unlocked(self, crop_id: str) -> bool:
+        """检查作物是否已解锁
+
+        Args:
+            crop_id: 作物ID
+
+        Returns:
+            是否已解锁
+        """
+        return crop_id in self.unlocked_crops
+
+    def add_plot(self, plot: Plot) -> None:
+        """添加地块
+
+        Args:
+            plot: 地块实例
+        """
+        self.plots.append(plot)
+        logger.debug(f"添加地块: ID={plot.plot_id}")
+
+    def get_plot(self, plot_id: int) -> Optional[Plot]:
+        """获取地块
+
+        Args:
+            plot_id: 地块ID
+
+        Returns:
+            地块实例
+        """
+        for plot in self.plots:
+            if plot.plot_id == plot_id:
+                return plot
+        return None
+
+    def get_unlocked_plots(self) -> List[Plot]:
+        """获取已解锁的地块
+
+        Returns:
+            已解锁的地块列表
+        """
+        return [plot for plot in self.plots if plot.is_unlocked]
+
+    def get_empty_plots(self) -> List[Plot]:
+        """获取空闲地块
+
+        Returns:
+            空闲地块列表
+        """
+        return [plot for plot in self.plots
+                if plot.is_unlocked and plot.crop is None]
+
+    def to_dict(self) -> Dict[str, Any]:
+        """序列化为字典
+
+        Returns:
+            玩家数据字典
+        """
+        return {
+            "gold": self.gold,
+            "farming_level": self.farming_level,
+            "farming_exp": self.farming_exp,
+            "unlocked_crops": self.unlocked_crops,
+            "inventory": self.inventory.to_dict(),
+            "plots": [plot.to_dict() for plot in self.plots]
+        }
+
+    @classmethod
+    def from_dict(cls, data: Dict[str, Any]) -> 'Player':
+        """从字典反序列化
+
+        Args:
+            data: 玩家数据字典
+
+        Returns:
+            玩家实例
+        """
+        player = cls()
+        player.gold = data["gold"]
+        player.farming_level = data["farming_level"]
+        player.farming_exp = data["farming_exp"]
+        player.unlocked_crops = data.get("unlocked_crops", ["wheat"])
+        player.inventory = Inventory.from_dict(data["inventory"])
+
+        # 地块需要从配置重建
+        plots_config = config_loader.get_config("plots")
+        crops_config = config_loader.get_config("crops")
+        for plot_data in data.get("plots", []):
+            plot = Plot.from_dict(plot_data, plots_config, crops_config)
+            player.plots.append(plot)
+
+        return player

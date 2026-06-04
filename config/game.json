@@ -1,0 +1,30 @@
+{
+    "player": {
+        "initial_gold": 100,
+        "initial_farming_level": 1,
+        "max_farming_level": 99
+    },
+    "inventory": {
+        "initial_slots": 10,
+        "max_slots": 50,
+        "slot_cost_base": 100,
+        "slot_cost_multiplier": 1.5
+    },
+    "plots": {
+        "initial_count": 3,
+        "max_count": 64,
+        "grid_rows": 8,
+        "grid_cols": 8,
+        "cell_size": 50
+    },
+    "mastery": {
+        "max_level": 99,
+        "exp_per_level_base": 100,
+        "exp_multiplier": 1.2
+    },
+    "ui": {
+        "window_width": 1024,
+        "window_height": 768,
+        "fps": 60
+    }
+}
