@@ -179,16 +179,17 @@ class GameScreen:
             if rewards:
                 self.player.add_gold(rewards["gold"])
                 self.player.add_farming_exp(rewards["exp"])
-                crop.add_mastery_exp(rewards["mastery_exp"])
+                self.player.add_mastery_exp(crop.crop_id, rewards["mastery_exp"])
                 cell.set_text("")
                 logger.info(f"收获作物，获得: {rewards}")
-                self._show_toast(f"收获了 {crop.name}，获得 {rewards['gold']} 金币")
+                self._show_toast(f"收获了 {crop.name}，获得 {rewards['gold']} 金币、{rewards['mastery_exp']} 精通经验")
 
     def _on_harvest_all(self) -> None:
         """一键收获"""
         count = 0
         total_gold = 0
         total_exp = 0
+        total_mastery = 0
 
         for i, plot in enumerate(self.player.plots):
             if not plot.is_unlocked or not plot.crop:
@@ -201,9 +202,10 @@ class GameScreen:
             if rewards:
                 self.player.add_gold(rewards["gold"])
                 self.player.add_farming_exp(rewards["exp"])
-                crop.add_mastery_exp(rewards["mastery_exp"])
+                self.player.add_mastery_exp(crop.crop_id, rewards["mastery_exp"])
                 total_gold += rewards["gold"]
                 total_exp += rewards["exp"]
+                total_mastery += rewards["mastery_exp"]
                 count += 1
 
                 if i < len(self.grid_cells):
@@ -211,7 +213,7 @@ class GameScreen:
 
         if count > 0:
             game_logger.add_game_log(
-                f"一键收获了 {count} 个作物，获得 {total_gold} 金币、{total_exp} 经验",
+                f"一键收获了 {count} 个作物，获得 {total_gold} 金币、{total_exp} 经验、{total_mastery} 精通经验",
                 "success"
             )
         else:

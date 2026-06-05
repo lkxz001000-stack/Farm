@@ -49,7 +49,7 @@ class CodexScreen:
         start_x = 100
         start_y = 120
         entry_width = 250
-        entry_height = 120
+        entry_height = 160
         gap = 20
 
         for i, (crop_id, crop_config) in enumerate(self.crops_config.items()):
@@ -61,8 +61,8 @@ class CodexScreen:
                 "config": crop_config,
                 "rect": pygame.Rect(x, y, entry_width, entry_height),
                 "mastery_bar": ProgressBar(
-                    x + 10, y + 90, entry_width - 20, 15,
-                    99, show_text=True
+                    x + 10, y + 100, entry_width - 20, 15,
+                    1.0, show_text=True
                 )
             }
             self.crop_entries.append(entry)
@@ -156,16 +156,22 @@ class CodexScreen:
                 surface.blit(time_text, (rect.x + 10, rect.y + 55))
 
                 # 绘制精通等级
-                # TODO: 从玩家数据获取精通等级
-                mastery_level = 0
+                mastery_level = player.get_mastery_level(crop_id)
                 mastery_text = self.small_font.render(
                     f"精通等级: {mastery_level}", True, (200, 200, 200)
                 )
-                surface.blit(mastery_text, (rect.x + 10, rect.y + 75))
+                surface.blit(mastery_text, (rect.x + 10, rect.y + 78))
 
-                # 绘制精通进度条
-                entry["mastery_bar"].set_value(mastery_level)
+                # 绘制精通进度条（当前等级内的经验进度）
+                mastery_progress = player.get_mastery_progress(crop_id)
+                entry["mastery_bar"].set_value(mastery_progress)
                 entry["mastery_bar"].render(surface)
+
+                # 作物说明（预留区域，后续填充）
+                desc = crop_config.get("description", "")
+                if desc:
+                    desc_text = self.small_font.render(desc, True, (180, 180, 180))
+                    surface.blit(desc_text, (rect.x + 10, rect.y + 125))
             else:
                 # 绘制未解锁提示
                 lock_text = self.font.render("未解锁", True, (150, 150, 150))

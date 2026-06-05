@@ -36,6 +36,9 @@ class Player:
         # 解锁的作物列表
         self.unlocked_crops: List[str] = ["wheat"]  # 默认解锁小麦
 
+        # 精通数据：{crop_id: {"exp": int, "level": int}}
+        self.mastery_data: Dict[str, Dict[str, int]] = {}
+
         logger.info(f"玩家初始化完成，金币: {self.gold}，技能等级: {self.farming_level}")
 
     def add_gold(self, amount: int) -> None:
@@ -140,6 +143,99 @@ class Player:
         """
         return crop_id in self.unlocked_crops
 
+    def add_mastery_exp(self, crop_id: str, amount: int) -> bool:
+        """添加精通经验
+
+        Args:
+            crop_id: 作物ID
+            amount: 经验数量
+
+        Returns:
+            是否升级
+        """
+        if crop_id not in self.mastery_data:
+            self.mastery_data[crop_id] = {"exp": 0, "level": 0}
+        data = self.mastery_data[crop_id]
+        data["exp"] += amount
+
+        # 读取精通配置
+        game_config = config_loader.get_config("game")
+        mastery_config = game_config.get("mastery", {})
+        base = mastery_config.get("exp_per_level_base", 100)
+        multiplier = mastery_config.get("exp_multiplier", 1.2)
+        max_level = mastery_config.get("max_level", 99)
+
+        # 计算等级：每级需要 base * multiplier^level 经验
+        level = 0
+        remaining = data["exp"]
+        while level < max_level:
+            required = int(base * (multiplier ** level))
+            if remaining < required:
+                break
+            remaining -= required
+            level += 1
+
+        if level > data["level"]:
+            data["level"] = level
+            logger.info(f"作物 {crop_id} 精通等级提升至 {level}")
+            return True
+        return False
+
+    def get_mastery_level(self, crop_id: str) -> int:
+        """获取指定作物的精通等级
+
+        Args:
+            crop_id: 作物ID
+
+        Returns:
+            精通等级
+        """
+        return self.mastery_data.get(crop_id, {}).get("level", 0)
+
+    def get_mastery_exp(self, crop_id: str) -> int:
+        """获取指定作物的精通经验
+
+        Args:
+            crop_id: 作物ID
+
+        Returns:
+            精通经验
+        """
+        return self.mastery_data.get(crop_id, {}).get("exp", 0)
+
+    def get_mastery_progress(self, crop_id: str) -> float:
+        """获取当前精通等级内的经验进度
+
+        Args:
+            crop_id: 作物ID
+
+        Returns:
+            进度百分比 (0.0 - 1.0)
+        """
+        data = self.mastery_data.get(crop_id)
+        if not data:
+            return 0.0
+
+        game_config = config_loader.get_config("game")
+        mastery_config = game_config.get("mastery", {})
+        base = mastery_config.get("exp_per_level_base", 100)
+        multiplier = mastery_config.get("exp_multiplier", 1.2)
+
+        # 计算当前等级已消耗的总经验
+        level = data["level"]
+        total_used = 0
+        for i in range(level):
+            total_used += int(base * (multiplier ** i))
+
+        # 当前等级内已获得的经验
+        current_level_exp = data["exp"] - total_used
+        # 当前等级升级所需经验
+        required = int(base * (multiplier ** level))
+
+        if required <= 0:
+            return 1.0
+        return min(current_level_exp / required, 1.0)
+
     def add_plot(self, plot: Plot) -> None:
         """添加地块
 
@@ -191,6 +287,7 @@ class Player:
             "farming_level": self.farming_level,
             "farming_exp": self.farming_exp,
             "unlocked_crops": self.unlocked_crops,
+            "mastery_data": self.mastery_data,
             "inventory": self.inventory.to_dict(),
             "plots": [plot.to_dict() for plot in self.plots]
         }
@@ -210,6 +307,7 @@ class Player:
         player.farming_level = data["farming_level"]
         player.farming_exp = data["farming_exp"]
         player.unlocked_crops = data.get("unlocked_crops", ["wheat"])
+        player.mastery_data = data.get("mastery_data", {})
         player.inventory = Inventory.from_dict(data["inventory"])
 
         # 地块需要从配置重建
