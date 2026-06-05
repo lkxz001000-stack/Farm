@@ -300,6 +300,7 @@ class GameScreen:
     def _on_quit(self) -> None:
         """退出游戏（弹出确认弹窗）"""
         self.quit_confirm_visible = True
+        self._layout_quit_dialog()
 
     def _on_quit_save(self) -> None:
         """退出确认：保存并退出"""
@@ -441,12 +442,12 @@ class GameScreen:
         """处理事件"""
         # 退出确认弹窗事件优先处理
         if self.quit_confirm_visible:
-            if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+            if event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE:
+                self.quit_confirm_visible = False
+            else:
                 self.quit_save_btn.handle_event(event)
                 self.quit_nosave_btn.handle_event(event)
                 self.quit_cancel_btn.handle_event(event)
-            elif event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE:
-                self.quit_confirm_visible = False
             return
 
         # 种子下拉菜单事件优先处理
@@ -597,6 +598,21 @@ class GameScreen:
 
         surface.blit(dropdown_surface, self.seed_dropdown_rect)
 
+    def _layout_quit_dialog(self) -> None:
+        """计算退出确认弹窗的按钮位置"""
+        screen_w, screen_h = 1024, 952
+        dialog_w, dialog_h = 480, 180
+        dialog_x = (screen_w - dialog_w) // 2
+        dialog_y = (screen_h - dialog_h) // 2
+
+        btn_y = 110
+        self.quit_save_btn.rect.centerx = dialog_x + dialog_w // 2 - 160
+        self.quit_save_btn.rect.y = dialog_y + btn_y
+        self.quit_nosave_btn.rect.centerx = dialog_x + dialog_w // 2
+        self.quit_nosave_btn.rect.y = dialog_y + btn_y
+        self.quit_cancel_btn.rect.centerx = dialog_x + dialog_w // 2 + 160
+        self.quit_cancel_btn.rect.y = dialog_y + btn_y
+
     def _render_quit_dialog(self, surface: pygame.Surface) -> None:
         """渲染退出确认弹窗"""
         screen_w, screen_h = surface.get_size()
@@ -618,15 +634,6 @@ class GameScreen:
         msg_text = self.font.render("是否保存游戏？", True, (255, 255, 255))
         msg_rect = msg_text.get_rect(centerx=dialog_w // 2, y=40)
         dialog.blit(msg_text, msg_rect)
-
-        # 按钮位置
-        btn_y = 110
-        self.quit_save_btn.rect.centerx = dialog_x + dialog_w // 2 - 160
-        self.quit_save_btn.rect.y = dialog_y + btn_y
-        self.quit_nosave_btn.rect.centerx = dialog_x + dialog_w // 2
-        self.quit_nosave_btn.rect.y = dialog_y + btn_y
-        self.quit_cancel_btn.rect.centerx = dialog_x + dialog_w // 2 + 160
-        self.quit_cancel_btn.rect.y = dialog_y + btn_y
 
         # 边框
         pygame.draw.rect(dialog, (200, 200, 200), dialog.get_rect(), 1)
