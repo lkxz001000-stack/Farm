@@ -58,6 +58,13 @@ class GameScreen:
         self.seed_dropdown_visible = False
         self.seed_dropdown_items: list = []
         self.seed_dropdown_rect = pygame.Rect(0, 0, 0, 0)
+        self.seed_dropdown_target_plot: int = -1  # -1 表示一键播种，>=0 表示指定地块
+
+        # 地块操作下拉菜单状态
+        self.plot_dropdown_visible = False
+        self.plot_dropdown_items: list = []  # [{"label": str, "action": str}, ...]
+        self.plot_dropdown_rect = pygame.Rect(0, 0, 0, 0)
+        self.plot_dropdown_plot_id: int = -1
 
         # 退出确认弹窗状态
         self.quit_confirm_visible = False
@@ -173,16 +180,9 @@ class GameScreen:
             else:
                 logger.info(f"无法解锁地块 {plot.plot_id}: {message}")
                 self._show_toast(message)
-        elif plot.crop and plot.crop.current_stage == CropStage.HARVESTABLE:
-            crop = plot.crop  # 保存引用，harvest后plot.crop会被置空
-            rewards = plot.harvest()
-            if rewards:
-                self.player.add_gold(rewards["gold"])
-                self.player.add_farming_exp(rewards["exp"])
-                self.player.add_mastery_exp(crop.crop_id, rewards["mastery_exp"])
-                cell.set_text("")
-                logger.info(f"收获作物，获得: {rewards}")
-                self._show_toast(f"收获了 {crop.name}，获得 {rewards['gold']} 金币、{rewards['mastery_exp']} 精通经验")
+        else:
+            # 已解锁地块，弹出操作菜单
+            self._show_plot_dropdown(plot, cell)
 
     def _on_harvest_all(self) -> None:
         """一键收获"""
@@ -240,7 +240,18 @@ class GameScreen:
             self.seed_dropdown_rect = pygame.Rect(160, 175, 200, len(seed_items) * 30 + 10)
 
     def _execute_plant(self, seed_item) -> None:
-        """执行播种逻辑"""
+        """执行播种逻辑（一键播种或指定地块播种）"""
+        self.seed_dropdown_visible = False
+
+        # 指定地块播种
+        if self.seed_dropdown_target_plot >= 0:
+            plot = self.player.get_plot(self.seed_dropdown_target_plot)
+            self.seed_dropdown_target_plot = -1
+            if plot:
+                self._execute_single_plant(plot, seed_item)
+            return
+
+        # 一键播种
         crop_id = seed_item.item_id.replace("seed_", "")
         crop_config = self.crops_config.get(crop_id)
         if not crop_config:
@@ -279,7 +290,141 @@ class GameScreen:
             game_logger.add_game_log("没有可播种的空闲地块", "warning")
             self._show_toast("没有可播种的空闲地块")
 
+    # ========== 地块操作菜单 ==========
+
+    def _show_plot_dropdown(self, plot, cell: GridCell) -> None:
+        """显示地块操作下拉菜单
+
+        Args:
+            plot: 地块对象
+            cell: 对应的网格单元
+        """
+        items = []
+        # 可收获时显示"收获"选项
+        if plot.crop and plot.crop.current_stage == CropStage.HARVESTABLE:
+            items.append({"label": "收获", "action": "harvest"})
+        # 未种植时显示"播种"选项
+        elif not plot.crop:
+            items.append({"label": "播种", "action": "plant"})
+        # 升级选项（未满级时显示）
+        upgrade_cost = plot.get_upgrade_cost()
+        if upgrade_cost > 0:
+            next_level = plot.level + 1
+            items.append({"label": f"升级: Lv.{plot.level}→{next_level} ({upgrade_cost}金币)", "action": "upgrade"})
+
+        if not items:
+            return
+
+        self.plot_dropdown_items = items
+        self.plot_dropdown_plot_id = plot.plot_id
+        item_height = 30
+        menu_height = len(items) * item_height + 10
+        # 计算菜单宽度：取单元格宽度和200px的较大值，确保文字不被截断
+        menu_width = max(cell.rect.width, 200)
+        self.plot_dropdown_rect = pygame.Rect(
+            cell.rect.x, cell.rect.bottom + 2,
+            menu_width, menu_height
+        )
+        self.plot_dropdown_visible = True
+
+    def _execute_plot_action(self, action: str) -> None:
+        """执行地块操作
+
+        Args:
+            action: 操作类型 "harvest"/"plant"/"upgrade"
+        """
+        self.plot_dropdown_visible = False
+        plot_id = self.plot_dropdown_plot_id
+        plot = self.player.get_plot(plot_id)
+        if not plot:
+            return
+
+        if action == "harvest":
+            self._execute_single_harvest(plot)
+        elif action == "plant":
+            self._show_plot_seed_dropdown(plot)
+        elif action == "upgrade":
+            self._execute_plot_upgrade(plot)
+
+    def _execute_single_harvest(self, plot) -> None:
+        """执行单个地块收获"""
+        if not plot.crop or plot.crop.current_stage != CropStage.HARVESTABLE:
+            return
+        crop = plot.crop
+        rewards = plot.harvest()
+        if rewards:
+            self.player.add_gold(rewards["gold"])
+            self.player.add_farming_exp(rewards["exp"])
+            self.player.add_mastery_exp(crop.crop_id, rewards["mastery_exp"])
+            # 更新对应的网格单元显示
+            for i, p in enumerate(self.player.plots):
+                if p.plot_id == plot.plot_id and i < len(self.grid_cells):
+                    self.grid_cells[i].set_text("")
+                    break
+            logger.info(f"收获作物，获得: {rewards}")
+            self._show_toast(f"收获了 {crop.name}，获得 {rewards['gold']} 金币、{rewards['mastery_exp']} 精通经验")
+
+    def _show_plot_seed_dropdown(self, plot) -> None:
+        """为指定地块显示种子选择菜单"""
+        seed_items = self.player.inventory.get_items_by_type("seed")
+        if not seed_items:
+            self._show_toast("仓库中暂无种子")
+            return
+
+        if len(seed_items) == 1:
+            self._execute_single_plant(plot, seed_items[0])
+        else:
+            # 复用种子下拉菜单，但绑定到指定地块
+            self.seed_dropdown_items = seed_items
+            self.seed_dropdown_visible = True
+            # 记录目标地块
+            self.seed_dropdown_target_plot = plot.plot_id
+            # 菜单位置：地块下方
+            cell_size = self.plots_config.get("cell_size", 80)
+            x = self.grid_start_x + plot.x * (cell_size + 5)
+            y = self.grid_start_y + plot.y * (cell_size + 5) + cell_size + 2
+            self.seed_dropdown_rect = pygame.Rect(x, y, 200, len(seed_items) * 30 + 10)
+
+    def _execute_single_plant(self, plot, seed_item) -> None:
+        """在指定地块上播种"""
+        crop_id = seed_item.item_id.replace("seed_", "")
+        crop_config = self.crops_config.get(crop_id)
+        if not crop_config:
+            return
+        crop_level = crop_config["level"]
+        if plot.level < crop_level:
+            self._show_toast(f"地块等级不足，需要等级 {crop_level}")
+            return
+        if self.player.inventory.get_item_quantity(seed_item.item_id) <= 0:
+            self._show_toast("种子数量不足")
+            return
+        crop = Crop(crop_id, crop_config)
+        if plot.plant(crop):
+            self.player.inventory.remove_item(seed_item.item_id, 1)
+            # 更新对应的网格单元显示
+            for i, p in enumerate(self.player.plots):
+                if p.plot_id == plot.plot_id and i < len(self.grid_cells):
+                    self.grid_cells[i].set_text(crop.display_name)
+                    break
+            self._show_toast(f"播种了 {crop.name}")
         self.seed_dropdown_visible = False
+
+    def _execute_plot_upgrade(self, plot) -> None:
+        """执行地块升级"""
+        cost = plot.get_upgrade_cost()
+        if cost <= 0:
+            self._show_toast("地块已满级")
+            return
+        if self.player.gold < cost:
+            self._show_toast(f"金币不足，需要 {cost}")
+            return
+        success, message = plot.upgrade(self.player.gold)
+        if success:
+            self.player.spend_gold(cost)
+            self._show_toast(f"地块升级至 {plot.level} 级")
+            game_logger.add_game_log(f"地块 {plot.plot_id + 1} 升级至 {plot.level} 级", "success")
+        else:
+            self._show_toast(message)
 
     # ========== 保存/退出 ==========
 
@@ -452,6 +597,21 @@ class GameScreen:
                 self.quit_cancel_btn.handle_event(event)
             return
 
+        # 地块操作下拉菜单事件优先处理
+        if self.plot_dropdown_visible:
+            if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+                if self.plot_dropdown_rect.collidepoint(event.pos):
+                    rel_y = event.pos[1] - self.plot_dropdown_rect.y - 5
+                    idx = rel_y // 30
+                    if 0 <= idx < len(self.plot_dropdown_items):
+                        self._execute_plot_action(self.plot_dropdown_items[idx]["action"])
+                    return
+                else:
+                    self.plot_dropdown_visible = False
+            elif event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE:
+                self.plot_dropdown_visible = False
+            return
+
         # 种子下拉菜单事件优先处理
         if self.seed_dropdown_visible:
             if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
@@ -503,6 +663,7 @@ class GameScreen:
             if i < len(self.grid_cells):
                 cell = self.grid_cells[i]
                 cell.set_locked(not plot.is_unlocked)
+                cell.set_level(plot.level if plot.is_unlocked else 0)
                 if plot.crop:
                     cell.set_text(plot.crop.display_name)
                     cell.set_crop_stage(plot.crop.current_stage.value)
@@ -557,6 +718,10 @@ class GameScreen:
         if self.quit_confirm_visible:
             self._render_quit_dialog(surface)
 
+        # 绘制地块操作下拉菜单
+        if self.plot_dropdown_visible:
+            self._render_plot_dropdown(surface)
+
         # 绘制种子下拉菜单
         if self.seed_dropdown_visible:
             self._render_seed_dropdown(surface)
@@ -566,6 +731,30 @@ class GameScreen:
 
         # 绘制浮动提示
         self.toast.render(surface)
+
+    def _render_plot_dropdown(self, surface: pygame.Surface) -> None:
+        """渲染地块操作下拉菜单"""
+        dropdown_surface = pygame.Surface(
+            (self.plot_dropdown_rect.width, self.plot_dropdown_rect.height),
+            pygame.SRCALPHA
+        )
+        dropdown_surface.fill((50, 50, 50, 230))
+
+        mouse_pos = pygame.mouse.get_pos()
+        for i, item in enumerate(self.plot_dropdown_items):
+            y = 5 + i * 30
+            item_rect = pygame.Rect(
+                self.plot_dropdown_rect.x,
+                self.plot_dropdown_rect.y + y,
+                self.plot_dropdown_rect.width, 30
+            )
+            if item_rect.collidepoint(mouse_pos):
+                pygame.draw.rect(dropdown_surface, (80, 80, 80, 200), (0, y, self.plot_dropdown_rect.width, 30))
+            text = self.font.render(item["label"], True, (255, 255, 255))
+            dropdown_surface.blit(text, (10, y + 6))
+
+        pygame.draw.rect(dropdown_surface, (150, 150, 150), dropdown_surface.get_rect(), 1)
+        surface.blit(dropdown_surface, self.plot_dropdown_rect)
 
     def _render_seed_dropdown(self, surface: pygame.Surface) -> None:
         """渲染种子选择下拉菜单"""

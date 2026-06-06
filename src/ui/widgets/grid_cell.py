@@ -43,6 +43,7 @@ class GridCell:
         self.display_text = ""
         self.text_color = self.COLOR_TEXT
         self.crop_stage: Optional[str] = None  # 生长阶段名称
+        self.level: int = 0  # 地块等级，0表示不显示
 
         # 点击回调
         self.on_click: Optional[Callable] = None
@@ -51,6 +52,7 @@ class GridCell:
         # 字体
         from src.utils.font_manager import get_font
         self.font = get_font(18)
+        self.level_font = get_font(12)
 
         logger.debug(f"创建网格单元: ID={cell_id}, 位置=({x}, {y})")
 
@@ -82,6 +84,14 @@ class GridCell:
             stage: 生长阶段名称，None表示无作物
         """
         self.crop_stage = stage
+
+    def set_level(self, level: int) -> None:
+        """设置地块等级
+
+        Args:
+            level: 地块等级，0表示不显示
+        """
+        self.level = level
 
     def handle_event(self, event: pygame.event.Event) -> bool:
         """处理事件
@@ -152,6 +162,24 @@ class GridCell:
             empty_text = self.font.render("空", True, (180, 180, 180))
             empty_rect = empty_text.get_rect(center=self.rect.center)
             surface.blit(empty_text, empty_rect)
+
+        # 绘制等级角标（右上角）
+        if self.level > 0 and not self.is_locked:
+            level_text = str(self.level)
+            # 阴影
+            shadow_surface = self.level_font.render(level_text, True, (0, 0, 0))
+            shadow_rect = shadow_surface.get_rect(
+                top=self.rect.top + 2,
+                right=self.rect.right - 1
+            )
+            surface.blit(shadow_surface, shadow_rect)
+            # 正文
+            level_surface = self.level_font.render(level_text, True, (255, 255, 255))
+            level_rect = level_surface.get_rect(
+                top=self.rect.top + 1,
+                right=self.rect.right - 2
+            )
+            surface.blit(level_surface, level_rect)
 
     def set_position(self, x: int, y: int) -> None:
         """设置位置
