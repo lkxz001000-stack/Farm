@@ -189,7 +189,8 @@ class GameScreen:
         count = 0
         total_gold = 0
         total_exp = 0
-        total_mastery = 0
+        # 按作物类型统计: {crop_id: {"name": str, "count": int, "mastery": int}}
+        crop_stats: dict = {}
 
         for i, plot in enumerate(self.player.plots):
             if not plot.is_unlocked or not plot.crop:
@@ -203,9 +204,18 @@ class GameScreen:
                 self.player.add_gold(rewards["gold"])
                 self.player.add_farming_exp(rewards["exp"])
                 self.player.add_mastery_exp(crop.crop_id, rewards["mastery_exp"])
+                # 解锁作物图鉴（首次解锁时提示）
+                was_unlocked = self.player.is_crop_unlocked(crop.crop_id)
+                self.player.unlock_crop(crop.crop_id)
+                if not was_unlocked:
+                    self._show_toast(f"解锁新作物: {crop.name}")
                 total_gold += rewards["gold"]
                 total_exp += rewards["exp"]
-                total_mastery += rewards["mastery_exp"]
+                # 按作物类型累加数量和精通经验
+                if crop.crop_id not in crop_stats:
+                    crop_stats[crop.crop_id] = {"name": crop.name, "count": 0, "mastery": 0}
+                crop_stats[crop.crop_id]["count"] += 1
+                crop_stats[crop.crop_id]["mastery"] += rewards["mastery_exp"]
                 count += 1
 
                 if i < len(self.grid_cells):
@@ -213,9 +223,19 @@ class GameScreen:
 
         if count > 0:
             game_logger.add_game_log(
-                f"一键收获了 {count} 个作物，获得 {total_gold} 金币、{total_exp} 经验、{total_mastery} 精通经验",
+                f"一键收获了 {count} 个作物，获得 {total_gold} 金币、{total_exp} 经验",
                 "success"
             )
+            # 构建作物明细和精通经验提示
+            detail_parts = " ".join(
+                f"{info['name']}x{info['count']}"
+                for info in crop_stats.values()
+            )
+            mastery_parts = " ".join(
+                f"+{info['mastery']}{info['name']}精通"
+                for info in crop_stats.values()
+            )
+            self._show_toast(f"收获 {count}个({detail_parts}): +{total_gold}金币 +{total_exp}种植经验 {mastery_parts}")
         else:
             game_logger.add_game_log("没有可收获的作物", "warning")
             self._show_toast("没有可收获的作物")
@@ -274,11 +294,16 @@ class GameScreen:
                 planted_count += 1
 
         if planted_count > 0:
+            # 解锁作物图鉴（首次解锁时提示）
+            was_unlocked = self.player.is_crop_unlocked(crop_id)
+            self.player.unlock_crop(crop_id)
+            if not was_unlocked:
+                self._show_toast(f"解锁新作物: {crop_config['display_name']}")
             game_logger.add_game_log(
                 f"一键播种了 {crop_config['name']} x{planted_count}",
                 "info"
             )
-            self._show_toast(f"播种了 {crop_config['name']} x{planted_count}")
+            self._show_toast(f"已播种: {crop_config['name']} x{planted_count}")
         elif not empty_plots:
             game_logger.add_game_log("没有可播种的空闲地块", "warning")
             self._show_toast("没有可播种的空闲地块")
@@ -356,13 +381,18 @@ class GameScreen:
             self.player.add_gold(rewards["gold"])
             self.player.add_farming_exp(rewards["exp"])
             self.player.add_mastery_exp(crop.crop_id, rewards["mastery_exp"])
+            # 解锁作物图鉴（首次解锁时提示）
+            was_unlocked = self.player.is_crop_unlocked(crop.crop_id)
+            self.player.unlock_crop(crop.crop_id)
+            if not was_unlocked:
+                self._show_toast(f"解锁新作物: {crop.name}")
             # 更新对应的网格单元显示
             for i, p in enumerate(self.player.plots):
                 if p.plot_id == plot.plot_id and i < len(self.grid_cells):
                     self.grid_cells[i].set_text("")
                     break
             logger.info(f"收获作物，获得: {rewards}")
-            self._show_toast(f"收获了 {crop.name}，获得 {rewards['gold']} 金币、{rewards['mastery_exp']} 精通经验")
+            self._show_toast(f"收获 {crop.name}: +{rewards['gold']}金 +{rewards['exp']}经 +{rewards['mastery_exp']}精")
 
     def _show_plot_seed_dropdown(self, plot) -> None:
         """为指定地块显示种子选择菜单"""
@@ -401,12 +431,17 @@ class GameScreen:
         crop = Crop(crop_id, crop_config)
         if plot.plant(crop):
             self.player.inventory.remove_item(seed_item.item_id, 1)
+            # 解锁作物图鉴（首次解锁时提示）
+            was_unlocked = self.player.is_crop_unlocked(crop_id)
+            self.player.unlock_crop(crop_id)
+            if not was_unlocked:
+                self._show_toast(f"解锁新作物: {crop.name}")
             # 更新对应的网格单元显示
             for i, p in enumerate(self.player.plots):
                 if p.plot_id == plot.plot_id and i < len(self.grid_cells):
                     self.grid_cells[i].set_text(crop.display_name)
                     break
-            self._show_toast(f"播种了 {crop.name}")
+            self._show_toast(f"已播种: {crop.name}")
         self.seed_dropdown_visible = False
 
     def _execute_plot_upgrade(self, plot) -> None:

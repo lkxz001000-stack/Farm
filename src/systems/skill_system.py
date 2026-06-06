@@ -29,6 +29,9 @@ class SkillSystem:
         self.exp_per_level_base = mastery_config.get("exp_per_level_base", 100)
         self.exp_multiplier = mastery_config.get("exp_multiplier", 1.2)
 
+        # 初始化时检查当前等级可解锁的作物（兼容旧存档）
+        self._check_crop_unlocks(self.player.farming_level)
+
         logger.info("技能系统初始化完成")
 
     def add_farming_exp(self, amount: int) -> bool:
