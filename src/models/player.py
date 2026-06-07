@@ -1,6 +1,7 @@
 """玩家类 - 管理玩家的属性和状态"""
 
 import logging
+import random
 from typing import Dict, Any, List, Optional
 
 from src.models.inventory import Inventory
@@ -235,6 +236,71 @@ class Player:
         if required <= 0:
             return 1.0
         return min(current_level_exp / required, 1.0)
+
+    def get_harvest_quantity(self, crop_id: str) -> int:
+        """根据精通等级计算收获果实数量
+
+        精通等级越高，收获数量越多。
+        基础范围 1~3，精通20级时提升到上限 3~6。
+
+        Args:
+            crop_id: 作物ID
+
+        Returns:
+            收获的果实数量
+        """
+        harvest_config = config_loader.get_config("game").get("harvest", {})
+        base_min = harvest_config.get("base_min", 1)
+        base_max = harvest_config.get("base_max", 3)
+        max_min = harvest_config.get("max_min", 3)
+        max_max = harvest_config.get("max_max", 6)
+        levels_to_max = harvest_config.get("mastery_levels_to_max", 20)
+
+        mastery_level = self.get_mastery_level(crop_id)
+        # 计算精通进度比例，上限为1.0
+        progress = min(mastery_level / levels_to_max, 1.0)
+
+        # 线性插值计算当前范围
+        current_min = base_min + (max_min - base_min) * progress
+        current_max = base_max + (max_max - base_max) * progress
+
+        # 取整后随机
+        min_qty = int(current_min)
+        max_qty = int(current_max)
+        if max_qty < min_qty:
+            max_qty = min_qty
+
+        return random.randint(min_qty, max_qty)
+
+    def get_gold_bonus(self) -> float:
+        """获取种植等级带来的金币加成倍率
+
+        Returns:
+            金币加成倍率（如 1.5 表示 +50%）
+        """
+        level_bonus = config_loader.get_config("game").get("player", {}).get("level_bonus", {})
+        per_level = level_bonus.get("gold_per_level", 0.01)
+        return 1.0 + self.farming_level * per_level
+
+    def get_exp_bonus(self) -> float:
+        """获取种植等级带来的经验加成倍率
+
+        Returns:
+            经验加成倍率（如 1.5 表示 +50%）
+        """
+        level_bonus = config_loader.get_config("game").get("player", {}).get("level_bonus", {})
+        per_level = level_bonus.get("exp_per_level", 0.01)
+        return 1.0 + self.farming_level * per_level
+
+    def get_growth_speed_bonus(self) -> float:
+        """获取种植等级带来的生长速度加成倍率
+
+        Returns:
+            生长速度加成倍率（如 1.3 表示 +30%）
+        """
+        level_bonus = config_loader.get_config("game").get("player", {}).get("level_bonus", {})
+        per_level = level_bonus.get("growth_speed_per_level", 0.005)
+        return 1.0 + self.farming_level * per_level
 
     def add_plot(self, plot: Plot) -> None:
         """添加地块

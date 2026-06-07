@@ -2,7 +2,12 @@
     "player": {
         "initial_gold": 100,
         "initial_farming_level": 1,
-        "max_farming_level": 99
+        "max_farming_level": 99,
+        "level_bonus": {
+            "gold_per_level": 0.01,
+            "exp_per_level": 0.01,
+            "growth_speed_per_level": 0.005
+        }
     },
     "inventory": {
         "initial_slots": 10,
@@ -21,6 +26,13 @@
         "max_level": 99,
         "exp_per_level_base": 100,
         "exp_multiplier": 1.2
+    },
+    "harvest": {
+        "base_min": 1,
+        "base_max": 3,
+        "max_min": 3,
+        "max_max": 6,
+        "mastery_levels_to_max": 20
     },
     "ui": {
         "window_width": 1024,

@@ -171,6 +171,85 @@ class ShopSystem:
 
         return False, "未知物品类型"
 
+    def sell_item(self, item_id: str, quantity: int = 1) -> tuple[bool, str]:
+        """出售仓库中的作物果实
+
+        Args:
+            item_id: 物品ID（作物ID，如 "wheat"）
+            quantity: 出售数量
+
+        Returns:
+            (是否成功, 消息)
+        """
+        crop_config = self.crops_config.get(item_id)
+        if not crop_config:
+            return False, "不存在该作物"
+
+        sell_price = crop_config.get("sell_price", 0)
+        if sell_price <= 0:
+            return False, "该物品无法出售"
+
+        # 检查仓库中是否有足够的物品
+        if not self.player.inventory.has_item(item_id, quantity):
+            return False, "物品数量不足"
+
+        # 从仓库移除
+        success, message = self.player.inventory.remove_item(item_id, quantity)
+        if not success:
+            return False, message
+
+        # 计算总售价并增加金币
+        total_gold = sell_price * quantity
+        self.player.add_gold(total_gold)
+
+        crop_name = crop_config["name"]
+        game_logger.add_game_log(
+            f"出售了 {crop_name} x{quantity}，获得 {total_gold} 金币",
+            "success"
+        )
+        return True, f"出售成功，获得 {total_gold} 金币"
+
+    def sell_all_crops(self) -> tuple[bool, str]:
+        """出售仓库中所有作物果实
+
+        Returns:
+            (是否成功, 消息)
+        """
+        crop_items = self.player.inventory.get_items_by_type("crop")
+        if not crop_items:
+            return False, "仓库中没有可出售的作物"
+
+        total_gold = 0
+        total_count = 0
+        detail_parts = []
+
+        for item in crop_items:
+            crop_config = self.crops_config.get(item.item_id)
+            if not crop_config:
+                continue
+            sell_price = crop_config.get("sell_price", 0)
+            if sell_price <= 0:
+                continue
+
+            qty = item.quantity
+            gold = sell_price * qty
+            total_gold += gold
+            total_count += qty
+            detail_parts.append(f"{item.name}x{qty}")
+
+            self.player.inventory.remove_item(item.item_id, qty)
+
+        if total_count == 0:
+            return False, "没有可出售的作物"
+
+        self.player.add_gold(total_gold)
+        detail = " ".join(detail_parts)
+        game_logger.add_game_log(
+            f"一键出售了 {total_count} 个作物({detail})，获得 {total_gold} 金币",
+            "success"
+        )
+        return True, f"出售 {total_count} 个({detail})，获得 {total_gold} 金币"
+
     def get_item_price(self, item_id: str) -> int:
         """获取物品价格
 

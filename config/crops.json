@@ -24,6 +24,7 @@
             "mastery_exp": 2
         },
         "seed_cost": 5,
+        "sell_price": 8,
         "description": "基础作物，生长周期短"
     },
     "rice": {
@@ -51,6 +52,7 @@
             "mastery_exp": 3
         },
         "seed_cost": 15,
+        "sell_price": 15,
         "description": "中级作物，产量较高"
     },
     "corn": {
@@ -78,6 +80,7 @@
             "mastery_exp": 5
         },
         "seed_cost": 30,
+        "sell_price": 28,
         "description": "高级作物，收益丰厚"
     }
 }

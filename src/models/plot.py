@@ -118,14 +118,15 @@ class Plot:
 
         return None
 
-    def update(self, delta_time: float) -> None:
+    def update(self, delta_time: float, extra_speed_bonus: float = 1.0) -> None:
         """更新地块状态
 
         Args:
             delta_time: 帧间隔时间（秒）
+            extra_speed_bonus: 额外的速度加成（如种植等级加成），与地块等级加成相乘
         """
         if self.crop is not None:
-            speed_bonus = self.get_growth_speed_bonus()
+            speed_bonus = self.get_growth_speed_bonus() * extra_speed_bonus
             self.crop.update(delta_time, speed_bonus)
 
     def upgrade(self, gold: int) -> tuple[bool, str]:

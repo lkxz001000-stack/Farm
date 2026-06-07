@@ -105,7 +105,7 @@ class GameScreen:
         self.grid_start_y = 192
 
         # 计算农田右边缘（用于进度条和按钮定位）
-        grid_right_edge = self.grid_start_x + 7 * (cell_size + 5) + cell_size  # x=640
+        self.grid_right_edge = self.grid_start_x + 7 * (cell_size + 5) + cell_size  # x=640
 
         # 创建地块网格
         for plot in self.player.plots:
@@ -126,7 +126,7 @@ class GameScreen:
         # 右侧功能按钮（居中于农田右边缘和屏幕右边缘之间）
         button_width = 120
         screen_width = self.game_config.get("ui", {}).get("window_width", 1024)
-        button_x = (grid_right_edge + screen_width) // 2 - button_width // 2  # x=772
+        button_x = (self.grid_right_edge + screen_width) // 2 - button_width // 2  # x=772
         self.shop_btn = Button(button_x, 175, button_width, 40, "商店", self._on_shop)
         self.inventory_btn = Button(button_x, 225, button_width, 40, "仓库", self._on_inventory)
         self.codex_btn = Button(button_x, 275, button_width, 40, "图鉴", self._on_codex)
@@ -148,7 +148,7 @@ class GameScreen:
 
         # 创建经验进度条（等级信息下方，右端对齐农田右边缘）
         self.exp_bar = ProgressBar(
-            50, 108, grid_right_edge - 50, 20,
+            50, 108, self.grid_right_edge - 50, 20,
             self.player.get_exp_for_next_level(),
             show_text=True
         )
@@ -201,21 +201,30 @@ class GameScreen:
             crop = plot.crop
             rewards = plot.harvest()
             if rewards:
-                self.player.add_gold(rewards["gold"])
-                self.player.add_farming_exp(rewards["exp"])
+                # 应用种植等级加成
+                gold_bonus = self.player.get_gold_bonus()
+                exp_bonus = self.player.get_exp_bonus()
+                final_gold = int(rewards["gold"] * gold_bonus)
+                final_exp = int(rewards["exp"] * exp_bonus)
+                self.player.add_gold(final_gold)
+                self.player.add_farming_exp(final_exp)
                 self.player.add_mastery_exp(crop.crop_id, rewards["mastery_exp"])
                 # 解锁作物图鉴（首次解锁时提示）
                 was_unlocked = self.player.is_crop_unlocked(crop.crop_id)
                 self.player.unlock_crop(crop.crop_id)
                 if not was_unlocked:
                     self._show_toast(f"解锁新作物: {crop.name}")
-                total_gold += rewards["gold"]
-                total_exp += rewards["exp"]
+                # 计算收获果实数量并添加到仓库
+                fruit_qty = self.player.get_harvest_quantity(crop.crop_id)
+                self.player.inventory.add_item(crop.crop_id, crop.name, "crop", fruit_qty)
+                total_gold += final_gold
+                total_exp += final_exp
                 # 按作物类型累加数量和精通经验
                 if crop.crop_id not in crop_stats:
-                    crop_stats[crop.crop_id] = {"name": crop.name, "count": 0, "mastery": 0}
+                    crop_stats[crop.crop_id] = {"name": crop.name, "count": 0, "mastery": 0, "fruit_qty": 0}
                 crop_stats[crop.crop_id]["count"] += 1
                 crop_stats[crop.crop_id]["mastery"] += rewards["mastery_exp"]
+                crop_stats[crop.crop_id]["fruit_qty"] += fruit_qty
                 count += 1
 
                 if i < len(self.grid_cells):
@@ -231,11 +240,15 @@ class GameScreen:
                 f"{info['name']}x{info['count']}"
                 for info in crop_stats.values()
             )
+            fruit_parts = " ".join(
+                f"{info['name']}果实+{info['fruit_qty']}"
+                for info in crop_stats.values()
+            )
             mastery_parts = " ".join(
                 f"+{info['mastery']}{info['name']}精通"
                 for info in crop_stats.values()
             )
-            self._show_toast(f"收获 {count}个({detail_parts}): +{total_gold}金币 +{total_exp}种植经验 {mastery_parts}")
+            self._show_toast(f"收获 {count}个({detail_parts}): {fruit_parts} +{total_gold}金币 +{total_exp}经验 {mastery_parts}")
         else:
             game_logger.add_game_log("没有可收获的作物", "warning")
             self._show_toast("没有可收获的作物")
@@ -378,21 +391,29 @@ class GameScreen:
         crop = plot.crop
         rewards = plot.harvest()
         if rewards:
-            self.player.add_gold(rewards["gold"])
-            self.player.add_farming_exp(rewards["exp"])
+            # 应用种植等级加成
+            gold_bonus = self.player.get_gold_bonus()
+            exp_bonus = self.player.get_exp_bonus()
+            final_gold = int(rewards["gold"] * gold_bonus)
+            final_exp = int(rewards["exp"] * exp_bonus)
+            self.player.add_gold(final_gold)
+            self.player.add_farming_exp(final_exp)
             self.player.add_mastery_exp(crop.crop_id, rewards["mastery_exp"])
             # 解锁作物图鉴（首次解锁时提示）
             was_unlocked = self.player.is_crop_unlocked(crop.crop_id)
             self.player.unlock_crop(crop.crop_id)
             if not was_unlocked:
                 self._show_toast(f"解锁新作物: {crop.name}")
+            # 计算收获果实数量并添加到仓库
+            fruit_qty = self.player.get_harvest_quantity(crop.crop_id)
+            self.player.inventory.add_item(crop.crop_id, crop.name, "crop", fruit_qty)
             # 更新对应的网格单元显示
             for i, p in enumerate(self.player.plots):
                 if p.plot_id == plot.plot_id and i < len(self.grid_cells):
                     self.grid_cells[i].set_text("")
                     break
             logger.info(f"收获作物，获得: {rewards}")
-            self._show_toast(f"收获 {crop.name}: +{rewards['gold']}金 +{rewards['exp']}经 +{rewards['mastery_exp']}精")
+            self._show_toast(f"收获 {crop.name}: 果实+{fruit_qty} +{final_gold}金 +{final_exp}经 +{rewards['mastery_exp']}精")
 
     def _show_plot_seed_dropdown(self, plot) -> None:
         """为指定地块显示种子选择菜单"""
@@ -548,6 +569,26 @@ class GameScreen:
         self.hovered_cell = cell
         self._update_tooltip_content()
 
+    def _show_level_tooltip(self, mouse_pos: tuple) -> None:
+        """显示种植等级加成提示框
+
+        Args:
+            mouse_pos: 鼠标位置
+        """
+        level = self.player.farming_level
+        gold_bonus = self.player.get_gold_bonus()
+        exp_bonus = self.player.get_exp_bonus()
+        speed_bonus = self.player.get_growth_speed_bonus()
+
+        title = f"种植等级 {level}"
+        lines = [
+            f"金币获取: +{int((gold_bonus - 1) * 100)}%",
+            f"经验获取: +{int((exp_bonus - 1) * 100)}%",
+            f"生长速度: +{int((speed_bonus - 1) * 100)}%",
+        ]
+        self.tooltip.clear_progress()
+        self.tooltip.show(mouse_pos[0] + 20, mouse_pos[1], title, lines)
+
     def _update_tooltip_content(self) -> None:
         """更新提示框内容（供悬停回调和update复用）"""
         if self.hovered_cell is None:
@@ -678,20 +719,27 @@ class GameScreen:
 
         # 鼠标移出地块时清除悬停
         if event.type == pygame.MOUSEMOTION:
-            hovered = False
-            for cell in self.grid_cells:
-                if cell.rect.collidepoint(event.pos):
-                    hovered = True
-                    break
-            if not hovered:
+            # 检查是否悬停在种植等级区域
+            level_rect = pygame.Rect(50, 84, self.grid_right_edge - 50, 44)
+            if level_rect.collidepoint(event.pos):
                 self.hovered_cell = None
-                self.tooltip.hide()
+                self._show_level_tooltip(event.pos)
+            else:
+                hovered = False
+                for cell in self.grid_cells:
+                    if cell.rect.collidepoint(event.pos):
+                        hovered = True
+                        break
+                if not hovered:
+                    self.hovered_cell = None
+                    self.tooltip.hide()
 
     def update(self, delta_time: float) -> None:
         """更新界面"""
-        # 更新地块状态
+        # 更新地块状态（应用种植等级生长速度加成）
+        growth_speed_bonus = self.player.get_growth_speed_bonus()
         for plot in self.player.plots:
-            plot.update(delta_time)
+            plot.update(delta_time, growth_speed_bonus)
 
         # 更新网格显示
         for i, plot in enumerate(self.player.plots):
