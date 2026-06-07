@@ -171,9 +171,14 @@ class SaveSlotScreen:
     def handle_event(self, event: pygame.event.Event) -> None:
         # 确认弹窗事件优先
         if self.confirm_visible:
-            if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
-                self.confirm_yes_btn.handle_event(event)
-                self.confirm_no_btn.handle_event(event)
+            if event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE:
+                self.confirm_visible = False
+            elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+                if hasattr(self, 'confirm_close_btn_rect') and self.confirm_close_btn_rect.collidepoint(event.pos):
+                    self.confirm_visible = False
+                else:
+                    self.confirm_yes_btn.handle_event(event)
+                    self.confirm_no_btn.handle_event(event)
             return
 
         self.back_btn.handle_event(event)
@@ -316,6 +321,25 @@ class SaveSlotScreen:
         msg_text = self.font.render("该栏位已有存档，是否覆盖？", True, (255, 255, 255))
         msg_rect = msg_text.get_rect(centerx=dialog_w // 2, y=40)
         dialog.blit(msg_text, msg_rect)
+
+        # 右上角X按钮
+        close_btn_size = 30
+        close_btn_x = dialog_w - close_btn_size - 10
+        close_btn_y = 10
+        close_btn_rect = pygame.Rect(close_btn_x, close_btn_y, close_btn_size, close_btn_size)
+        pygame.draw.rect(dialog, (200, 50, 50), close_btn_rect)
+        pygame.draw.rect(dialog, (255, 255, 255), close_btn_rect, 1)
+        x_text = self.font.render("X", True, (255, 255, 255))
+        x_rect = x_text.get_rect(center=close_btn_rect.center)
+        dialog.blit(x_text, x_rect)
+
+        # 保存X按钮的屏幕坐标用于点击检测
+        self.confirm_close_btn_rect = pygame.Rect(
+            dialog_x + close_btn_x,
+            dialog_y + close_btn_y,
+            close_btn_size,
+            close_btn_size
+        )
 
         # 按钮位置
         btn_y = 110

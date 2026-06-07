@@ -118,7 +118,13 @@ class Game:
         """处理游戏事件"""
         for event in pygame.event.get():
             if event.type == pygame.QUIT:
-                self._on_quit()
+                # 检查当前是否在游戏界面，如果是则弹出确认弹窗
+                game_screen = self.ui_manager.screens.get("game")
+                if game_screen and hasattr(game_screen, 'quit_confirm_visible'):
+                    game_screen.quit_confirm_visible = True
+                    game_screen._layout_quit_dialog()
+                else:
+                    self._on_quit()
                 continue
 
             # 将事件传递给UI管理器处理
@@ -140,6 +146,9 @@ class Game:
                 self.save_manager.save_game(game_screen.player, game_screen.current_save_slot)
                 game_logger.add_game_log("游戏已自动保存", "info")
                 logger.info("自动保存完成")
+                # 显示Toast提示
+                if hasattr(game_screen, '_show_toast'):
+                    game_screen._show_toast("游戏已自动保存")
                 return True
         return False
 

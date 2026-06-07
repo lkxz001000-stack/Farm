@@ -3,7 +3,8 @@
     "allow": [
       "Bash(uv add *)",
       "Bash(timeout 5 python main.py)",
-      "Bash(python -c ' *)"
+      "Bash(python -c ' *)",
+      "Bash(python *)"
     ]
   }
 }

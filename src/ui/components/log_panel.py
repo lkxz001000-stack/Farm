@@ -4,7 +4,6 @@ import logging
 import pygame
 from typing import List, Dict, Any
 
-from src.ui.widgets.button import Button
 from src.utils.logger import game_logger
 
 logger = logging.getLogger(__name__)
@@ -43,11 +42,13 @@ class LogPanel:
         self.line_height = 20
         self.max_visible_lines = height // self.line_height
 
-        # 关闭按钮（面板右上角）
-        btn_size = 28
-        self.close_btn = Button(
-            x + width - btn_size - 6, y + 6,
-            btn_size, btn_size, "X", self.hide, font_size=16
+        # 关闭按钮区域（面板右上角）
+        self.close_btn_size = 30
+        self.close_btn_rect = pygame.Rect(
+            x + width - self.close_btn_size - 10,
+            y + 10,
+            self.close_btn_size,
+            self.close_btn_size
         )
 
         logger.debug(f"创建日志面板: ({x}, {y})")
@@ -89,10 +90,6 @@ class LogPanel:
         if not self.visible:
             return False
 
-        # 处理关闭按钮事件
-        if self.close_btn.handle_event(event):
-            return True
-
         if event.type == pygame.KEYDOWN:
             if event.key == pygame.K_ESCAPE:
                 self.hide()
@@ -105,7 +102,12 @@ class LogPanel:
                 return True
 
         if event.type == pygame.MOUSEBUTTONDOWN:
-            if event.button == 4:  # 滚轮上
+            # 关闭按钮点击检测
+            if event.button == 1 and self.close_btn_rect.collidepoint(event.pos):
+                self.hide()
+                return True
+            # 滚轮滚动
+            elif event.button == 4:  # 滚轮上
                 self.scroll_up()
                 return True
             elif event.button == 5:  # 滚轮下
@@ -133,8 +135,21 @@ class LogPanel:
         panel_surface.fill(self.COLOR_BG)
 
         # 绘制标题
-        title = self.font.render("游戏日志 (ESC关闭)", True, self.COLOR_TEXT)
+        title = self.font.render("游戏日志", True, self.COLOR_TEXT)
         panel_surface.blit(title, (10, 10))
+
+        # 绘制右上角X按钮
+        close_btn_local_rect = pygame.Rect(
+            self.rect.width - self.close_btn_size - 10,
+            10,
+            self.close_btn_size,
+            self.close_btn_size
+        )
+        pygame.draw.rect(panel_surface, (200, 50, 50), close_btn_local_rect)
+        pygame.draw.rect(panel_surface, (255, 255, 255), close_btn_local_rect, 1)
+        x_text = self.font.render("X", True, (255, 255, 255))
+        x_rect = x_text.get_rect(center=close_btn_local_rect.center)
+        panel_surface.blit(x_text, x_rect)
 
         # 获取日志
         logs = game_logger.get_game_logs(100)
@@ -144,7 +159,7 @@ class LogPanel:
         end_idx = min(start_idx + self.max_visible_lines, len(logs))
 
         # 绘制日志
-        y = 35
+        y = 40
         for i in range(start_idx, end_idx):
             log = logs[i]
             timestamp = log.get("timestamp", "")
@@ -177,6 +192,3 @@ class LogPanel:
 
         # 绘制到屏幕
         surface.blit(panel_surface, self.rect)
-
-        # 绘制关闭按钮
-        self.close_btn.render(surface)

@@ -69,6 +69,9 @@ class GameScreen:
         # 退出确认弹窗状态
         self.quit_confirm_visible = False
 
+        # 游戏说明弹窗状态
+        self.help_visible = False
+
         # 浮动提示
         self.toast = Toast()
 
@@ -130,15 +133,16 @@ class GameScreen:
         self.shop_btn = Button(button_x, 175, button_width, 40, "商店", self._on_shop)
         self.inventory_btn = Button(button_x, 225, button_width, 40, "仓库", self._on_inventory)
         self.codex_btn = Button(button_x, 275, button_width, 40, "图鉴", self._on_codex)
-        self.log_btn = Button(button_x, 325, button_width, 40, "日志", self._on_log)
-        self.save_btn = Button(button_x, 375, button_width, 40, "保存游戏", self._on_save)
-        self.quit_btn = Button(button_x, 425, button_width, 40, "退出游戏", self._on_quit)
+        self.help_btn = Button(button_x, 325, button_width, 40, "游戏说明", self._on_help)
+        self.log_btn = Button(button_x, 375, button_width, 40, "日志", self._on_log)
+        self.save_btn = Button(button_x, 425, button_width, 40, "保存游戏", self._on_save)
+        self.quit_btn = Button(button_x, 475, button_width, 40, "退出游戏", self._on_quit)
 
         self.buttons = [
             self.harvest_all_btn, self.plant_all_btn,
             self.shop_btn, self.inventory_btn,
-            self.codex_btn, self.log_btn,
-            self.save_btn, self.quit_btn
+            self.codex_btn, self.help_btn,
+            self.log_btn, self.save_btn, self.quit_btn
         ]
 
         # 退出确认弹窗按钮
@@ -482,6 +486,12 @@ class GameScreen:
         else:
             self._show_toast(message)
 
+    # ========== 游戏说明 ==========
+
+    def _on_help(self) -> None:
+        """显示游戏说明"""
+        self.help_visible = True
+
     # ========== 保存/退出 ==========
 
     def _on_save(self) -> None:
@@ -663,11 +673,25 @@ class GameScreen:
 
     def handle_event(self, event: pygame.event.Event) -> None:
         """处理事件"""
+        # 游戏说明弹窗事件优先处理
+        if self.help_visible:
+            if event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE:
+                self.help_visible = False
+            elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+                if hasattr(self, 'help_close_btn_rect') and self.help_close_btn_rect.collidepoint(event.pos):
+                    self.help_visible = False
+            return
+
         # 退出确认弹窗事件优先处理
         if self.quit_confirm_visible:
             if event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE:
                 self.quit_confirm_visible = False
-            else:
+            elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+                # 检查X按钮点击
+                if hasattr(self, 'quit_close_btn_rect') and self.quit_close_btn_rect.collidepoint(event.pos):
+                    self.quit_confirm_visible = False
+            # 处理所有鼠标事件（包括MOUSEBUTTONDOWN和MOUSEBUTTONUP）
+            if event.type in (pygame.MOUSEBUTTONDOWN, pygame.MOUSEBUTTONUP, pygame.MOUSEMOTION):
                 self.quit_save_btn.handle_event(event)
                 self.quit_nosave_btn.handle_event(event)
                 self.quit_cancel_btn.handle_event(event)
@@ -801,6 +825,10 @@ class GameScreen:
         if self.quit_confirm_visible:
             self._render_quit_dialog(surface)
 
+        # 绘制游戏说明弹窗
+        if self.help_visible:
+            self._render_help_dialog(surface)
+
         # 绘制地块操作下拉菜单
         if self.plot_dropdown_visible:
             self._render_plot_dropdown(surface)
@@ -909,6 +937,25 @@ class GameScreen:
         msg_rect = msg_text.get_rect(centerx=dialog_w // 2, y=40)
         dialog.blit(msg_text, msg_rect)
 
+        # 右上角X按钮
+        close_btn_size = 30
+        close_btn_x = dialog_w - close_btn_size - 10
+        close_btn_y = 10
+        close_btn_rect = pygame.Rect(close_btn_x, close_btn_y, close_btn_size, close_btn_size)
+        pygame.draw.rect(dialog, (200, 50, 50), close_btn_rect)
+        pygame.draw.rect(dialog, (255, 255, 255), close_btn_rect, 1)
+        x_text = self.font.render("X", True, (255, 255, 255))
+        x_rect = x_text.get_rect(center=close_btn_rect.center)
+        dialog.blit(x_text, x_rect)
+
+        # 保存X按钮的屏幕坐标用于点击检测
+        self.quit_close_btn_rect = pygame.Rect(
+            dialog_x + close_btn_x,
+            dialog_y + close_btn_y,
+            close_btn_size,
+            close_btn_size
+        )
+
         # 边框
         pygame.draw.rect(dialog, (200, 200, 200), dialog.get_rect(), 1)
         surface.blit(dialog, (dialog_x, dialog_y))
@@ -917,3 +964,80 @@ class GameScreen:
         self.quit_save_btn.render(surface)
         self.quit_nosave_btn.render(surface)
         self.quit_cancel_btn.render(surface)
+
+    def _render_help_dialog(self, surface: pygame.Surface) -> None:
+        """渲染游戏说明弹窗"""
+        screen_w, screen_h = surface.get_size()
+
+        # 半透明遮罩
+        overlay = pygame.Surface((screen_w, screen_h), pygame.SRCALPHA)
+        overlay.fill((0, 0, 0, 150))
+        surface.blit(overlay, (0, 0))
+
+        # 对话框
+        dialog_w, dialog_h = 600, 500
+        dialog_x = (screen_w - dialog_w) // 2
+        dialog_y = (screen_h - dialog_h) // 2
+
+        dialog = pygame.Surface((dialog_w, dialog_h), pygame.SRCALPHA)
+        dialog.fill((50, 50, 50, 240))
+
+        # 标题
+        title_text = self.title_font.render("游戏说明", True, (255, 220, 100))
+        title_rect = title_text.get_rect(centerx=dialog_w // 2, y=20)
+        dialog.blit(title_text, title_rect)
+
+        # 右上角X按钮
+        close_btn_size = 30
+        close_btn_x = dialog_w - close_btn_size - 10
+        close_btn_y = 10
+        close_btn_rect = pygame.Rect(close_btn_x, close_btn_y, close_btn_size, close_btn_size)
+        pygame.draw.rect(dialog, (200, 50, 50), close_btn_rect)
+        pygame.draw.rect(dialog, (255, 255, 255), close_btn_rect, 1)
+        x_text = self.font.render("X", True, (255, 255, 255))
+        x_rect = x_text.get_rect(center=close_btn_rect.center)
+        dialog.blit(x_text, x_rect)
+
+        # 保存X按钮的屏幕坐标用于点击检测
+        self.help_close_btn_rect = pygame.Rect(
+            dialog_x + close_btn_x,
+            dialog_y + close_btn_y,
+            close_btn_size,
+            close_btn_size
+        )
+
+        # 说明内容
+        help_lines = [
+            "欢迎来到放置农场！",
+            "",
+            "基本操作：",
+            "> 点击已解锁地块：打开操作菜单（种植/收获）",
+            "> 点击未解锁地块：解锁新地块",
+            "> 一键播种：自动为所有空地种植",
+            "> 一键收获：自动收获所有成熟作物",
+            "",
+            "游戏系统：",
+            "> 种植系统：种植作物获得金币和经验",
+            "> 作物精通：重复种植提升精通等级，增加产量",
+            "> 地块升级：提升地块等级，加速作物生长",
+            "> 商店：购买新作物种子",
+            "> 仓库：存储和出售收获的果实",
+            "> 图鉴：查看已解锁的作物信息",
+            "",
+            "小提示：",
+            "> 游戏每60秒自动保存",
+            "> 种植等级越高，金币和经验加成越多",
+        ]
+
+        y_offset = 60
+        for line in help_lines:
+            if line == "":
+                y_offset += 10
+                continue
+            text_surface = self.font.render(line, True, (255, 255, 255))
+            dialog.blit(text_surface, (30, y_offset))
+            y_offset += 25
+
+        # 边框
+        pygame.draw.rect(dialog, (200, 200, 200), dialog.get_rect(), 1)
+        surface.blit(dialog, (dialog_x, dialog_y))
