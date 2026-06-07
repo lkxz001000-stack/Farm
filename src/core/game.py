@@ -58,6 +58,10 @@ class Game:
         self.running = True
         self.paused = False
 
+        # 自动保存计时器（秒）
+        self.auto_save_interval = 60
+        self.auto_save_timer = 0.0
+
         # 事件管理器
         self.event_manager = EventManager()
 
@@ -123,15 +127,25 @@ class Game:
             # 触发全局事件
             self.event_manager.emit("event", event)
 
-    def _on_quit(self) -> None:
-        """退出游戏处理"""
+    def _auto_save(self) -> bool:
+        """执行自动保存
+
+        Returns:
+            是否保存成功
+        """
         game_screen = self.ui_manager.screens.get("game")
         if game_screen and hasattr(game_screen, 'player'):
             # 有存档栏位时自动保存，无栏位时不保存（由 GameScreen 弹出栏位选择）
             if hasattr(game_screen, 'current_save_slot') and game_screen.current_save_slot:
                 self.save_manager.save_game(game_screen.player, game_screen.current_save_slot)
                 game_logger.add_game_log("游戏已自动保存", "info")
+                logger.info("自动保存完成")
+                return True
+        return False
 
+    def _on_quit(self) -> None:
+        """退出游戏处理"""
+        self._auto_save()
         self.running = False
         logger.info("收到退出事件")
 
@@ -149,6 +163,13 @@ class Game:
 
         # 触发更新事件
         self.event_manager.emit("update", delta_time)
+
+        # 自动保存计时
+        if self.state == self.STATE_PLAYING:
+            self.auto_save_timer += delta_time
+            if self.auto_save_timer >= self.auto_save_interval:
+                self.auto_save_timer = 0.0
+                self._auto_save()
 
     def render(self) -> None:
         """渲染游戏画面"""
