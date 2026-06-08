@@ -152,10 +152,22 @@ class SaveSlotScreen:
         if self.delete_confirm_slot >= 0:
             self._execute_delete(self.delete_confirm_slot + 1)
         self.delete_confirm_visible = False
+        self._reset_action_btns()
 
     def _on_delete_confirm_no(self) -> None:
         """取消删除"""
         self.delete_confirm_visible = False
+        self._reset_action_btns()
+
+    def _reset_action_btns(self) -> None:
+        """重置操作按钮的交互状态，防止状态残留"""
+        for btn in (self.load_btn, self.delete_btn):
+            btn.pressed = False
+            btn.hovered = False
+
+    def _is_click_on_action_btns(self, pos: tuple) -> bool:
+        """判断点击位置是否在操作按钮区域内"""
+        return self.load_btn.rect.collidepoint(pos) or self.delete_btn.rect.collidepoint(pos)
 
     def _execute_save(self, slot: int) -> None:
         """执行保存到指定栏位
@@ -237,9 +249,12 @@ class SaveSlotScreen:
             elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
                 if hasattr(self, 'delete_close_btn_rect') and self.delete_close_btn_rect.collidepoint(event.pos):
                     self.delete_confirm_visible = False
-                else:
-                    self.delete_yes_btn.handle_event(event)
-                    self.delete_no_btn.handle_event(event)
+            # 强制更新按钮悬停状态，再传递所有鼠标事件
+            if event.type in (pygame.MOUSEBUTTONDOWN, pygame.MOUSEBUTTONUP, pygame.MOUSEMOTION):
+                self.delete_yes_btn.hovered = self.delete_yes_btn.rect.collidepoint(event.pos)
+                self.delete_no_btn.hovered = self.delete_no_btn.rect.collidepoint(event.pos)
+            self.delete_yes_btn.handle_event(event)
+            self.delete_no_btn.handle_event(event)
             return
 
         # 覆盖确认弹窗事件
@@ -249,19 +264,38 @@ class SaveSlotScreen:
             elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
                 if hasattr(self, 'confirm_close_btn_rect') and self.confirm_close_btn_rect.collidepoint(event.pos):
                     self.confirm_visible = False
-                else:
-                    self.confirm_yes_btn.handle_event(event)
-                    self.confirm_no_btn.handle_event(event)
+            if event.type in (pygame.MOUSEBUTTONDOWN, pygame.MOUSEBUTTONUP, pygame.MOUSEMOTION):
+                self.confirm_yes_btn.hovered = self.confirm_yes_btn.rect.collidepoint(event.pos)
+                self.confirm_no_btn.hovered = self.confirm_no_btn.rect.collidepoint(event.pos)
+            self.confirm_yes_btn.handle_event(event)
+            self.confirm_no_btn.handle_event(event)
             return
 
         self.back_btn.handle_event(event)
 
-        # load 模式下操作按钮事件（如果按钮消费了事件，跳过后续处理）
+        # load 模式下操作按钮事件
         if self.mode == "load" and self.selected_slot >= 0:
+            # 先强制更新按钮悬停状态，防止因缺少 MOUSEMOTION 而状态过期
+            if event.type in (pygame.MOUSEBUTTONDOWN, pygame.MOUSEBUTTONUP, pygame.MOUSEMOTION):
+                self.load_btn.hovered = self.load_btn.rect.collidepoint(event.pos)
+                self.delete_btn.hovered = self.delete_btn.rect.collidepoint(event.pos)
             if self.load_btn.handle_event(event) or self.delete_btn.handle_event(event):
                 return
 
-        # 栏位点击
+        # 栏位点击（如果点击位置在操作按钮区域内则跳过，交给按钮处理）
+        if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+            if self.mode == "load" and self.selected_slot >= 0:
+                if self._is_click_on_action_btns(event.pos):
+                    return
+            for i in range(self.NUM_SLOTS):
+                rect = self._get_slot_rect(i)
+                if rect.collidepoint(event.pos):
+                    self._on_slot_click(i)
+                    return
+            # 点击非栏位区域，取消选中
+            if self.mode == "load":
+                self.selected_slot = -1
+                self._reset_action_btns()
         if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
             for i in range(self.NUM_SLOTS):
                 rect = self._get_slot_rect(i)
@@ -271,6 +305,7 @@ class SaveSlotScreen:
             # 点击非栏位区域，取消选中
             if self.mode == "load":
                 self.selected_slot = -1
+                self._reset_action_btns()
 
         # 悬停检测
         if event.type == pygame.MOUSEMOTION:
@@ -296,6 +331,7 @@ class SaveSlotScreen:
             else:
                 self.toast.show("该栏位无存档")
                 self.selected_slot = -1
+            self._reset_action_btns()
         else:
             # 保存模式
             if has_save:
