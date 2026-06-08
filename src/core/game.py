@@ -24,12 +24,12 @@ class Game:
     """游戏主类，管理游戏生命周期"""
 
     # 游戏状态常量
-    STATE_WELCOME = "welcome"
-    STATE_PLAYING = "playing"
-    STATE_SHOP = "shop"
-    STATE_INVENTORY = "inventory"
-    STATE_CODEX = "codex"
-    STATE_PAUSED = "paused"
+    STATE_WELCOME = "welcome"      # 欢迎界面：显示新游戏/载入/退出选项
+    STATE_PLAYING = "playing"      # 游戏进行中：主游戏界面，玩家可操作地块
+    STATE_SHOP = "shop"            # 商店界面：购买种子和道具
+    STATE_INVENTORY = "inventory"  # 仓库界面：查看和管理已收获的作物
+    STATE_CODEX = "codex"          # 图鉴界面：查看已解锁的作物信息
+    STATE_PAUSED = "paused"        # 游戏暂停：暂停游戏更新和自动保存
 
     def __init__(self, width: int = 1024, height: int = 952):
         """初始化游戏
@@ -119,10 +119,11 @@ class Game:
         for event in pygame.event.get():
             if event.type == pygame.QUIT:
                 # 检查当前是否在游戏界面，如果是则弹出确认弹窗
-                game_screen = self.ui_manager.screens.get("game")
-                if game_screen and hasattr(game_screen, 'quit_confirm_visible'):
-                    game_screen.quit_confirm_visible = True
-                    game_screen._layout_quit_dialog()
+                if self.ui_manager.current_screen_name == "game":
+                    game_screen = self.ui_manager.screens.get("game")
+                    if game_screen and hasattr(game_screen, 'quit_confirm_visible'):
+                        game_screen.quit_confirm_visible = True
+                        game_screen._layout_quit_dialog()
                 else:
                     self._on_quit()
                 continue
